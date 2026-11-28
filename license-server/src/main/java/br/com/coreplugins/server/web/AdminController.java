@@ -104,6 +104,11 @@ public class AdminController {
         return admin.setProducts(id, r.products());
     }
 
+    @DeleteMapping("/servers/{id}")
+    public void deleteServer(@PathVariable Long id) {
+        admin.deleteServer(id);
+    }
+
     @PostMapping("/servers/{id}/revoke")
     public ServerView revoke(@PathVariable Long id) {
         return admin.setActive(id, false);

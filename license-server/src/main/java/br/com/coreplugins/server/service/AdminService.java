@@ -95,6 +95,15 @@ public class AdminService {
         return view(s);
     }
 
+    /** Apaga o servidor e os plugins marcados nele; a partir daí o loader recusa esse IP:porta. */
+    @Transactional
+    public void deleteServer(Long id) {
+        AuthorizedServer s = get(id);
+        serverProducts.deleteByServerId(id);
+        serverProducts.flush();
+        servers.delete(s);
+    }
+
     @Transactional(readOnly = true)
     public List<ServerView> listServers(Long customerId) {
         List<AuthorizedServer> all = customerId == null ? servers.findAll() : servers.findByCustomerId(customerId);

@@ -12,7 +12,7 @@
 
     <artifactId>coreplugins-loader</artifactId>
     <name>coreplugins-loader</name>
-    <description>O único jar que o cliente instala em plugins/. Autentica o IP:porta e carrega os produtos da memória.</description>
+    <description>O único jar que o cliente instala em plugins/ (Bukkit, BungeeCord ou Velocity). Autentica o IP:porta e carrega os produtos da memória.</description>
 
     <properties>
         <!-- Compila contra a API mais antiga suportada: se o código usar algo que não existe na 1.8, o build falha.
@@ -41,6 +41,24 @@
             <groupId>br.com.coreplugins</groupId>
             <artifactId>coreplugins-api</artifactId>
         </dependency>
+        <dependency>
+            <groupId>br.com.coreplugins</groupId>
+            <artifactId>coreplugins-loader-core</artifactId>
+        </dependency>
+        <!-- Os loaders de proxy entram no mesmo jar: o corePlugins.jar é universal (plugin.yml + bungee.yml +
+             velocity-plugin.json). Scope runtime: só são empacotados, este módulo não compila contra eles. -->
+        <dependency>
+            <groupId>br.com.coreplugins</groupId>
+            <artifactId>coreplugins-loader-bungee</artifactId>
+            <version>${project.version}</version>
+            <scope>runtime</scope>
+        </dependency>
+        <dependency>
+            <groupId>br.com.coreplugins</groupId>
+            <artifactId>coreplugins-loader-velocity</artifactId>
+            <version>${project.version}</version>
+            <scope>runtime</scope>
+        </dependency>
     </dependencies>
 
     <build>
@@ -51,16 +69,7 @@
                 <filtering>true</filtering>
                 <includes>
                     <include>plugin.yml</include>
-                    <include>pluginstore.properties</include>
                 </includes>
-            </resource>
-            <resource>
-                <directory>src/main/resources</directory>
-                <filtering>false</filtering>
-                <excludes>
-                    <exclude>plugin.yml</exclude>
-                    <exclude>pluginstore.properties</exclude>
-                </excludes>
             </resource>
         </resources>
         <plugins>
@@ -77,10 +86,15 @@
                         <configuration>
                             <createDependencyReducedPom>false</createDependencyReducedPom>
                             <artifactSet>
-                                <!-- api e protocol entram no loader; o Spigot não -->
+                                <!-- api, protocol, loader-core e os loaders de proxy entram no jar; Spigot, BungeeCord e Velocity não -->
                                 <includes>
                                     <include>br.com.coreplugins:coreplugins-api</include>
                                     <include>br.com.coreplugins:coreplugins-protocol</include>
+                                    <include>br.com.coreplugins:coreplugins-loader-core</include>
+                                    <include>br.com.coreplugins:coreplugins-api-bungee</include>
+                                    <include>br.com.coreplugins:coreplugins-api-velocity</include>
+                                    <include>br.com.coreplugins:coreplugins-loader-bungee</include>
+                                    <include>br.com.coreplugins:coreplugins-loader-velocity</include>
                                 </includes>
                             </artifactSet>
                         </configuration>

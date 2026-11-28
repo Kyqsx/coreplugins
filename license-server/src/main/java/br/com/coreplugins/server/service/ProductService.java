@@ -74,7 +74,7 @@ public class ProductService {
         return products.save(p);
     }
 
-    /** Recebe o jar, confere se tem plugin.yml, grava no banco e (opcionalmente) passa a ser a versão mais recente. */
+    /** Recebe o jar, confere se tem descritor de plugin (plugin.yml, bungee.yml ou velocity-plugin.json), grava no banco e (opcionalmente) passa a ser a versão mais recente. */
     @Transactional
     public ProductVersion addVersion(String productId, String version, MultipartFile file, boolean makeLatest)
             throws IOException {
@@ -93,10 +93,9 @@ public class ProductService {
             throw new IllegalArgumentException("Versão " + version + " já existe (versões são imutáveis)");
         }
         byte[] bytes = file.getBytes();
-        if (!hasPluginYml(bytes)) {
-            throw new IllegalArgumentException("O jar precisa conter plugin.yml na raiz");
-        }
+        String platforms = detectPlatforms(bytes);
         ProductVersion pv = new ProductVersion(productId, version, sha256(bytes), bytes.length);
+        pv.setPlatforms(platforms);
         pv.setChangelog(notes);
         pv = versions.save(pv);
         jars.save(new ProductJar(pv, bytes));
@@ -131,11 +130,10 @@ public class ProductService {
             throw new IllegalArgumentException("Já existe a versão " + target);
         }
         byte[] bytes = null;
+        String platforms = null;
         if (replaceJar) {
             bytes = file.getBytes();
-            if (!hasPluginYml(bytes)) {
-                throw new IllegalArgumentException("O jar precisa conter plugin.yml na raiz");
-            }
+            platforms = detectPlatforms(bytes);
         }
 
         if (rename) {
@@ -148,6 +146,7 @@ public class ProductService {
         if (replaceJar) {
             pv.setSha256(sha256(bytes));
             pv.setSizeBytes(bytes.length);
+            pv.setPlatforms(platforms);
         }
         versions.saveAndFlush(pv);
 
@@ -377,16 +376,41 @@ public class ProductService {
         return Optional.of(new ImageContent((String) rows.get(0)[0], (byte[]) rows.get(0)[1]));
     }
 
-    private static boolean hasPluginYml(byte[] jar) throws IOException {
+    /**
+     * Plataformas do jar, pelos descritores na raiz: plugin.yml = bukkit, bungee.yml = bungee,
+     * velocity-plugin.json = velocity. Um jar pode ter mais de um (mesmo produto para vários tipos de servidor).
+     * Sem nenhum descritor o jar é recusado.
+     */
+    static String detectPlatforms(byte[] jar) throws IOException {
+        boolean bukkit = false;
+        boolean bungee = false;
+        boolean velocity = false;
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(jar))) {
             ZipEntry e;
             while ((e = zip.getNextEntry()) != null) {
-                if (e.getName().equals("plugin.yml")) {
-                    return true;
+                switch (e.getName()) {
+                    case "plugin.yml" -> bukkit = true;
+                    case "bungee.yml" -> bungee = true;
+                    case "velocity-plugin.json" -> velocity = true;
+                    default -> { }
                 }
             }
         }
-        return false;
+        List<String> found = new java.util.ArrayList<>();
+        if (bukkit) {
+            found.add("bukkit");
+        }
+        if (bungee) {
+            found.add("bungee");
+        }
+        if (velocity) {
+            found.add("velocity");
+        }
+        if (found.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "O jar precisa conter plugin.yml (Bukkit), bungee.yml (BungeeCord) ou velocity-plugin.json (Velocity) na raiz");
+        }
+        return String.join(",", found);
     }
 
     static String sha256(byte[] data) {

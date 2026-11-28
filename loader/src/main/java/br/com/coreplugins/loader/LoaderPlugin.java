@@ -61,7 +61,7 @@ public final class LoaderPlugin extends JavaPlugin {
             return;
         }
 
-        client = new LicenseClient(cfg.getApiUrl(), verifier, cfg.getTimeoutSeconds() * 1000, getDescription().getVersion());
+        client = new LicenseClient(cfg.getApiUrl(), verifier, cfg.getTimeoutSeconds() * 1000, getDescription().getVersion(), "bukkit");
         products = new ProductManager(this);
 
         if (getCommand("coreplugins") != null) {

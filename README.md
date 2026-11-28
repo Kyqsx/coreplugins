@@ -6,8 +6,14 @@ servidor dele é autorizado por **IP:porta**, e os plugins vendidos são entregu
 
 ```
 protocol/         formato compartilhado (string canônica assinada). Java 8, zero dependências.
-api/              coreplugins-api: classe base ProductPlugin. Os produtos compilam contra ela (provided).
-loader/           corePlugins.jar: o único jar que o cliente instala em plugins/.
+api/              coreplugins-api: classe base ProductPlugin (Bukkit). Os produtos compilam contra ela (provided).
+api-bungee/       coreplugins-api-bungee: classe base BungeeProductPlugin (produtos de BungeeCord).
+api-velocity/     coreplugins-api-velocity: classe base VelocityProductPlugin (produtos de Velocity, Java 17).
+loader-core/      parte do loader que não depende de plataforma (cliente do license-server, assinatura, jars em memória).
+loader-bungee/    loader do BungeeCord. Não sai sozinho: entra no corePlugins.jar.
+loader-velocity/  loader do Velocity (Java 17). Não sai sozinho: entra no corePlugins.jar.
+loader/           corePlugins.jar: o único jar que o cliente instala em plugins/. Universal: Bukkit/Spigot/Paper,
+                  BungeeCord e Velocity (plugin.yml + bungee.yml + velocity-plugin.json no mesmo arquivo).
 example-product/  produto de exemplo (/exemplo). Copie este módulo para cada plugin que você vender.
 license-server/   Spring Boot 3 / Java 21. Autentica IP:porta, assina respostas, guarda e entrega os jars.
 ```
@@ -100,7 +106,7 @@ mvn clean package -Dlicense.api.url=https://license.seudominio.com.br
 MASTER_KEY='...' DB_PASSWORD='sua-senha' ADMIN_EMAIL=voce@seudominio.com ADMIN_PASSWORD='senha-longa-12+' java -jar license-server/target/license-server-1.0.0.jar
 
 # 3) copie as DUAS chaves públicas (atual e próxima) DO SEU servidor para dentro do loader
-curl -s http://localhost:8080/api/v1/public-keys > loader/src/main/resources/license-public.key
+curl -s http://localhost:8080/api/v1/public-keys > loader-core/src/main/resources/license-public.key
 
 # 4) recompile o loader (agora com a chave certa e a URL da sua API) -> loader/target/corePlugins.jar
 mvn -pl loader -am clean package -Dlicense.api.url=https://license.seudominio.com.br
@@ -118,6 +124,65 @@ Em seguida baixe `/api/v1/public-keys` de novo, recompile o loader e distribua n
 loaders feitos só com a chave antiga (`/api/v1/public-key`) quebram. Com várias instâncias do servidor, reinicie as outras depois de rotacionar.
 
 O `api` e o `loader` compilam contra o Spigot API **1.8.8** (`spigot.version` em `api/pom.xml` e `loader/pom.xml`), então o build quebra se algum código usar algo que não existe na 1.8. O jar roda da 1.8 até as versões atuais e exige Java 8 ou mais novo. Os produtos continuam usando o `spigot.version` do `pom.xml` raiz (1.16.5); cada produto é responsável pela própria compatibilidade com 1.8.
+
+## BungeeCord e Velocity
+
+O `corePlugins.jar` é **universal**: o mesmo arquivo vai em `plugins/` do Spigot/Paper, do BungeeCord (e forks como o
+Waterfall) ou do Velocity. Cada plataforma lê o descritor dela (`plugin.yml`, `bungee.yml`, `velocity-plugin.json`) e o
+download da Área do Cliente continua sendo um jar só. Os loaders de proxy seguem as mesmas regras do Bukkit: só negação
+assinada desliga, falha de rede nunca, instalação nova só recebe aviso, carência de `denied-grace-minutes`, jar sempre na
+memória, `/coreplugins status|reload` (alias `/cpl`, permissão `coreplugins.admin`).
+
+**Licença por IP:porta.** No proxy o IP:porta é o que os jogadores usam: a porta do primeiro `listener` do `config.yml`
+do BungeeCord, ou a porta do `bind` do `velocity.toml`. O cliente cadastra o proxy na Área do Cliente como qualquer outro
+servidor. Os servidores Spigot atrás do proxy são outros IP:porta, cadastrados à parte.
+
+**Produto por plataforma.** O loader informa a plataforma ao autenticar (`"platform": "bukkit|bungee|velocity"`) e o
+license-server só devolve os produtos cuja versão tem descritor para ela, então um plugin de Spigot marcado num proxy
+simplesmente não carrega (e vice-versa). Ao enviar um jar, o servidor detecta a plataforma pelos descritores na raiz
+(coluna `product_versions.platforms`; o painel mostra em **Versões > Plataformas**). Versões antigas contam como Bukkit.
+Um jar pode ter mais de um descritor para atender vários tipos de servidor; um produto só de proxy é um produto à parte.
+A string assinada da resposta não mudou: loaders antigos continuam funcionando (e recebem só produtos Bukkit).
+
+### Produto para BungeeCord
+
+| Plugin normal do BungeeCord                         | Produto                                                          |
+|-----------------------------------------------------|------------------------------------------------------------------|
+| `extends Plugin`                                    | `extends BungeeProductPlugin` (`br.com.coreplugins.api.bungee`)     |
+| `getProxy().getPluginManager().registerCommand(this, c)` | `registerCommand(c)`                                        |
+| `registerListener(this, l)`                         | `registerListener(l)`                                            |
+| `getProxy().getScheduler().schedule(this, ...)`     | `schedule(...)` / `runAsync(...)` (a classe cancela ao desabilitar) |
+| `getDataFolder()`, `getLogger()`, `getProxy()`      | iguais; `getConfig()`/`saveDefaultConfig()` usam `net.md_5.bungee.config` |
+
+Checklist: `coreplugins-api-bungee` com `<scope>provided</scope>` (nunca shade), `bungee.yml` na raiz do jar com `name`, `main`,
+`version`, `author`, `depends`/`softDepends`. Comandos, listeners e tasks registrados pela classe base são removidos se a
+licença for revogada, **inclusive as tasks** (diferente do Bukkit).
+
+### Produto para Velocity
+
+```java
+public final class MeuProduto extends VelocityProductPlugin {
+    @Override public void onEnable() {
+        saveResource("config.yml", false);
+        registerListener(new MeuListener());          // métodos @Subscribe
+        registerCommand("meucomando", new MeuComando(), "mc");
+        getLogger().info("ligado em {}", getDataFolder());
+    }
+}
+```
+
+Checklist: `coreplugins-api-velocity` com `<scope>provided</scope>` e **Java 17** (`maven.compiler.release=17`). A classe principal
+**não** é `@Plugin` e **não recebe injeção do Guice**: construtor sem argumentos, e `getServer()`/`getLogger()`/`getDataFolder()` da
+classe base. Escreva o `src/main/resources/velocity-plugin.json` à mão (`id`, `name`, `version`, `main`, `dependencies`), porque o
+processador de anotações só gera o JSON de classes `@Plugin`. O Velocity não tem API de configuração própria: leia o YAML/TOML com a
+biblioteca que preferir (embutida no jar do produto, que é carregado *child-first*).
+
+### Build dos proxies
+
+`mvn clean package` gera o `loader/target/corePlugins.jar` universal (precisa de JDK 17 ou mais novo; o resto continua Java 8).
+As versões das APIs ficam em `bungeecord.version` e `velocity.version` no `pom.xml` raiz: se o Maven não achar uma delas, troque o número.
+O `license-public.key` e o `pluginstore.properties` moraram em `loader/src/main/resources`; agora ficam em
+`loader-core/src/main/resources`, e todos os loaders usam os mesmos.
 
 ## Administração (curl)
 
@@ -236,7 +301,7 @@ Veja `example-product/` (`ExampleProduct.java`, `plugin.yml`, `config.yml`).
   crackear o loader sozinho não dá acesso ao código.
 - A licença é por **IP:porta**. Quem muda de host precisa atualizar o cadastro (Área do Cliente ou `PUT .../address`).
   Hospedagens que expõem a porta pública diferente da do `server.properties` precisam cadastrar o que o console mostra.
-- Só existe loader para **Bukkit/Spigot/Paper**. BungeeCord e Velocity ainda não foram implementados.
+- Proxies: veja a seção **BungeeCord e Velocity** abaixo (o mesmo `corePlugins.jar` serve para os três).
 - **Servidor novo não é desligado:** se o servidor ainda não tem nenhuma pasta de produto gerada pelo loader (instalação nova do
   corePlugins, IP ainda não cadastrado), a negação só gera um aviso no console. O desligamento (na partida ou após a carência) só vale
   para quem já usa plugins da loja. O loader guarda o registro em `plugins/corePlugins/installed.txt` (interno, não é configuração).

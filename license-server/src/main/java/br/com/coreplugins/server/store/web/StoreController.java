@@ -86,7 +86,7 @@ public class StoreController {
      * primeiro).
      */
     public record LibraryItem(String id, String name, String description, String category, String command,
-            int priceCents, String version, List<VersionView> versions) {
+            int priceCents, String version, List<Long> images, List<VersionView> versions) {
     }
 
     public record Me(Long id, String name, String email, long balanceCents) {
@@ -94,7 +94,7 @@ public class StoreController {
 
     /** Uma versão publicada de um plugin que o cliente comprou, com as notas ({@code changelog}, pode ser null). */
     public record UpdateView(String productId, String productName, String category, String version,
-            String changelog, Instant createdAt, boolean latest) {
+            String changelog, Instant createdAt, boolean latest, Long imageId) {
     }
 
     /** O corePlugins.jar (o loader) que o cliente instala: se há arquivo para baixar, o tamanho e a data dele. */
@@ -262,6 +262,7 @@ public class StoreController {
     @GetMapping("/library")
     public List<LibraryItem> library(HttpServletRequest req) {
         List<LibraryItem> out = new ArrayList<>();
+        Map<String, List<Long>> media = productService.imageIdsByProduct();
         for (Entitlement e : entitlements.findByCustomerId(customer(req).getId())) {
             products.findById(e.getProductId()).ifPresent(p -> {
                 List<VersionView> vs = new ArrayList<>();
@@ -269,7 +270,7 @@ public class StoreController {
                     vs.add(new VersionView(v.getVersion(), v.getCreatedAt()));
                 }
                 out.add(new LibraryItem(p.getId(), p.getName(), p.getDescription(), p.getCategory(), p.getCommand(),
-                        p.getPriceCents(), p.getLatestVersion(), vs));
+                        p.getPriceCents(), p.getLatestVersion(), media.getOrDefault(p.getId(), List.of()), vs));
             });
         }
         return out;
@@ -282,9 +283,12 @@ public class StoreController {
     @GetMapping("/updates")
     public List<UpdateView> updates(HttpServletRequest req) {
         List<UpdateView> out = new ArrayList<>();
+        Map<String, List<Long>> media = productService.imageIdsByProduct();
         for (Entitlement e : entitlements.findByCustomerId(customer(req).getId())) {
             products.findById(e.getProductId()).ifPresent(p -> {
                 List<ProductVersion> vs = versions.findByProductIdOrderByCreatedAtDesc(p.getId());
+                List<Long> images = media.getOrDefault(p.getId(), List.of());
+                Long imageId = images.isEmpty() ? null : images.get(0);
                 Instant released = null;
                 for (ProductVersion v : vs) {
                     if (v.getVersion().equals(p.getLatestVersion())) {
@@ -294,7 +298,7 @@ public class StoreController {
                 for (ProductVersion v : vs) {
                     if (released != null && !v.getCreatedAt().isAfter(released)) {
                         out.add(new UpdateView(p.getId(), p.getName(), p.getCategory(), v.getVersion(), v.getChangelog(),
-                                v.getCreatedAt(), v.getVersion().equals(p.getLatestVersion())));
+                                v.getCreatedAt(), v.getVersion().equals(p.getLatestVersion()), imageId));
                     }
                 }
             });
@@ -365,6 +369,12 @@ public class StoreController {
     public AdminService.ServerView setProducts(@PathVariable Long id, @RequestBody ProductsReq r,
             HttpServletRequest req) {
         return servers.setProducts(customer(req).getId(), id, r.products());
+    }
+
+    /** Exclui o servidor (e os plugins marcados nele). */
+    @DeleteMapping("/servers/{id}")
+    public void deleteServer(@PathVariable Long id, HttpServletRequest req) {
+        servers.delete(customer(req).getId(), id);
     }
 
     private Customer customer(HttpServletRequest req) {

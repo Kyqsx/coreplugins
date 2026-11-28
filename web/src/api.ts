@@ -15,13 +15,19 @@ export interface WalletView { balanceCents: number; transactions: WalletTx[] }
 export interface Me { id: number; name: string; email: string; balanceCents: number }
 export interface Grant { productId: string; expiresAt: string | null; version: string | null }
 export interface VersionView { version: string; createdAt: string }
-export interface LibraryItem extends Omit<CatalogItem, 'images' | 'youtubeId'> { versions: VersionView[] }
+export interface LibraryItem extends Omit<CatalogItem, 'images' | 'youtubeId'> { images?: number[]; versions: VersionView[] }
 /** version vazia/null = acompanhar a mais recente */
 export interface Selection { productId: string; version: string | null }
 export interface CheckinView { enabled: boolean; claimedToday: boolean; streak: number; dayInCycle: number; rewardsCents: number[]; todayRewardCents: number }
 export interface CheckinClaim { rewardCents: number; streak: number; dayInCycle: number; balanceCents: number }
-export interface UpdateItem { productId: string; productName: string; category: string | null; version: string; changelog: string | null; createdAt: string; latest: boolean }
+export interface UpdateItem { productId: string; productName: string; category: string | null; version: string; changelog: string | null; createdAt: string; latest: boolean; imageId?: number | null }
 export interface LoaderInfo { available: boolean; sizeBytes: number; updatedAt: string | null }
+export type BugStatus = 'OPEN' | 'IN_REVIEW' | 'RESOLVED' | 'REJECTED';
+export interface BugAttachment { id: number; fileName: string; contentType: string; sizeBytes: number }
+export interface BugReport { id: number; title: string; description: string; productId: string | null; productName: string | null; platform: string | null; status: BugStatus; adminNote: string | null; createdAt: string; updatedAt: string; attachments: BugAttachment[] }
+export const BUG_STATUS: Record<BugStatus, string> = { OPEN: 'Aberto', IN_REVIEW: 'Em análise', RESOLVED: 'Resolvido', REJECTED: 'Não é um bug' };
+export const BUG_PLATFORM: Record<string, string> = { bukkit: 'Spigot / Paper', bungee: 'BungeeCord', velocity: 'Velocity', site: 'Site / loja' };
+export const BUG_LIMITS = { files: 5, fileBytes: 5 * 1024 * 1024, totalBytes: 15 * 1024 * 1024, accept: '.png,.jpg,.jpeg,.gif,.webp,.log,.txt' };
 export interface ServerView { id: number; customerId: number; ip: string; port: number; label: string | null; active: boolean; lastSeenAt: string | null; products: Grant[] }
 
 /** URL pública de uma imagem da galeria do plugin (a primeira da lista `images` é a capa). */
@@ -42,12 +48,13 @@ export class ApiError extends Error {
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  const isForm = typeof FormData !== 'undefined' && body instanceof FormData; // multipart: o navegador define o Content-Type
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   const s = getSession();
   if (s) headers['Authorization'] = 'Bearer ' + s.token;
   let res: Response;
   try {
-    res = await fetch('/api/store' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch('/api/store' + path, { method, headers, body: body === undefined ? undefined : isForm ? (body as FormData) : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, 'Não foi possível falar com o servidor da loja.');
   }
@@ -81,10 +88,13 @@ export const api = {
   createServer: (ip: string, port: number, label: string) => call<ServerView>('POST', '/servers', { ip, port, label }),
   changeAddress: (id: number, ip: string, port: number) => call<ServerView>('PUT', '/servers/' + id + '/address', { ip, port }),
   setProducts: (id: number, products: Selection[]) => call<ServerView>('PUT', '/servers/' + id + '/products', { products }),
+  deleteServer: (id: number) => call<void>('DELETE', '/servers/' + id),
   checkin: () => call<CheckinView>('GET', '/checkin'),
   claimCheckin: () => call<CheckinClaim>('POST', '/checkin'),
   updates: () => call<UpdateItem[]>('GET', '/updates'),
   loaderInfo: () => call<LoaderInfo>('GET', '/loader'),
+  bugs: () => call<BugReport[]>('GET', '/bugs'),
+  createBug: (form: FormData) => call<BugReport>('POST', '/bugs', form),
 };
 
 /**
@@ -109,6 +119,23 @@ export async function downloadLoader(): Promise<void> {
   const a = document.createElement('a');
   a.href = url; a.download = 'corePlugins.jar';
   document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+/** Baixa um anexo do próprio report (a rota exige login, então busca com o token e entrega como download). */
+export async function downloadBugAttachment(reportId: number, a: BugAttachment): Promise<void> {
+  const s = getSession();
+  let res: Response;
+  try {
+    res = await fetch('/api/store/bugs/' + reportId + '/attachments/' + a.id, { headers: s ? { Authorization: 'Bearer ' + s.token } : {} });
+  } catch {
+    throw new ApiError(0, 'Não foi possível falar com o servidor da loja.');
+  }
+  if (!res.ok) throw new ApiError(res.status, 'Não foi possível baixar o anexo (' + res.status + ').');
+  const url = URL.createObjectURL(await res.blob());
+  const el = document.createElement('a');
+  el.href = url; el.download = a.fileName;
+  document.body.appendChild(el); el.click(); el.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
 }
 

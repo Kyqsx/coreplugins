@@ -32,13 +32,25 @@ public final class LicenseClient {
     private final SignatureVerifier verifier;
     private final int timeoutMillis;
     private final String loaderVersion;
+    private final String platform;
     private final SecureRandom random = new SecureRandom();
 
+    /** Loader Bukkit/Spigot/Paper (compatível com quem já usava este construtor). */
     public LicenseClient(String baseUrl, SignatureVerifier verifier, int timeoutMillis, String loaderVersion) {
+        this(baseUrl, verifier, timeoutMillis, loaderVersion, "bukkit");
+    }
+
+    /**
+     * @param platform {@code bukkit}, {@code bungee} ou {@code velocity}. O license-server só devolve os produtos
+     *                 cujo jar tem descritor para esta plataforma.
+     */
+    public LicenseClient(String baseUrl, SignatureVerifier verifier, int timeoutMillis, String loaderVersion,
+                         String platform) {
         this.baseUrl = baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl;
         this.verifier = verifier;
         this.timeoutMillis = timeoutMillis;
         this.loaderVersion = loaderVersion;
+        this.platform = platform;
     }
 
     /**
@@ -52,6 +64,7 @@ public final class LicenseClient {
         body.addProperty("port", port);
         body.addProperty("nonce", nonce);
         body.addProperty("loader", loaderVersion);
+        body.addProperty("platform", platform);
 
         HttpURLConnection c = open("/api/v1/auth", "POST");
         c.setDoOutput(true);
@@ -151,7 +164,7 @@ public final class LicenseClient {
         c.setRequestMethod(method);
         c.setConnectTimeout(timeoutMillis);
         c.setReadTimeout(timeoutMillis * 3);
-        c.setRequestProperty("User-Agent", "corePlugins/" + loaderVersion);
+        c.setRequestProperty("User-Agent", "corePlugins/" + loaderVersion + " (" + platform + ")");
         c.setRequestProperty("Accept", "application/json, application/octet-stream");
         return c;
     }

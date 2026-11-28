@@ -50,7 +50,7 @@ Os segredos de `server_secrets` (pares RSA e segredo das sessões) agora são ci
 
 O servidor agora mantém dois pares RSA (`rsa-keypair` = atual, `rsa-keypair-next` = próximo; o segundo é criado sozinho na próxima subida). O loader aceita várias chaves públicas no `license-public.key`, uma por linha.
 
-1. `curl -s http://SEU-SERVIDOR/api/v1/public-keys > loader/src/main/resources/license-public.key` e recompile o loader. **Loaders já distribuídos só com a chave antiga não têm a "próxima"**: eles não sobrevivem a uma rotação.
+1. `curl -s http://SEU-SERVIDOR/api/v1/public-keys > loader-core/src/main/resources/license-public.key` e recompile o loader. **Loaders já distribuídos só com a chave antiga não têm a "próxima"**: eles não sobrevivem a uma rotação.
 2. Para rotacionar: `POST /api/admin/keys/rotate` com `{"confirm":"ROTATE"}` (sessão de admin). A "próxima" passa a assinar; uma nova "próxima" é gerada.
 3. Depois da rotação, baixe `/api/v1/public-keys` de novo e use na próxima build do loader.
 

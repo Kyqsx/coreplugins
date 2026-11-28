@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>br.com.coreplugins</groupId>
+        <artifactId>coreplugins</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>coreplugins-api-velocity</artifactId>
+    <name>coreplugins-api-velocity</name>
+    <description>API pública para produtos de Velocity: classe base VelocityProductPlugin (scope provided nos produtos).</description>
+
+    <properties>
+        <!-- O Velocity 3.x exige Java 17: este módulo (e o loader-velocity) não compilam para Java 8. -->
+        <maven.compiler.release>17</maven.compiler.release>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.velocitypowered</groupId>
+            <artifactId>velocity-api</artifactId>
+        </dependency>
+    </dependencies>
+</project>

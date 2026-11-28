@@ -30,7 +30,8 @@ public class PublicController {
 
     public record AuthRequest(@Min(1) @Max(65535) int port,
                               @NotBlank @Size(min = 8, max = 64) String nonce,
-                              @Size(max = 32) String loader) {
+                              @Size(max = 32) String loader,
+                              @Size(max = 16) String platform) {
     }
 
     private final LicenseService licenses;
@@ -54,7 +55,7 @@ public class PublicController {
     public ResponseEntity<LicenseService.AuthResponse> auth(@Valid @RequestBody AuthRequest body,
                                                             HttpServletRequest request) {
         String ip = ClientIp.resolve(request, props.trustForwardedFor());
-        LicenseService.AuthResponse response = licenses.authenticate(ip, body.port(), body.nonce());
+        LicenseService.AuthResponse response = licenses.authenticate(ip, body.port(), body.nonce(), body.platform());
         int http = switch (response.status()) {
             case "ok" -> 200;
             case "revoked" -> 403;
@@ -85,13 +86,13 @@ public class PublicController {
                 .body(jar.get());
     }
 
-    /** Chave pública para embutir no loader (loader/src/main/resources/license-public.key). */
+    /** Chave pública para embutir no loader (loader-core/src/main/resources/license-public.key). */
     @GetMapping(value = "/api/v1/public-key", produces = MediaType.TEXT_PLAIN_VALUE)
     public String publicKey() {
         return signing.publicKeyBase64();
     }
 
-    /** As duas chaves públicas (atual e próxima), uma por linha, prontas para loader/src/main/resources/license-public.key. */
+    /** As duas chaves públicas (atual e próxima), uma por linha, prontas para loader-core/src/main/resources/license-public.key. */
     @GetMapping(value = "/api/v1/public-keys", produces = MediaType.TEXT_PLAIN_VALUE)
     public String publicKeys() {
         return String.join("\n", signing.publicKeysBase64()) + "\n";

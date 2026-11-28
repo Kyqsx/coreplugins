@@ -23,12 +23,26 @@ public final class DataFolderSeeder {
     private DataFolderSeeder() {
     }
 
-    public static void seed(ProductJar jar, File dataFolder, Logger log) {
+    /** Recebe os avisos (pasta/arquivo que não pôde ser criado) como texto, para qualquer logger. */
+    public interface Warn {
+        void warn(String message);
+    }
+
+    public static void seed(ProductJar jar, File dataFolder, final Logger log) {
+        seed(jar, dataFolder, new Warn() {
+            @Override
+            public void warn(String message) {
+                log.warning(message);
+            }
+        });
+    }
+
+    public static void seed(ProductJar jar, File dataFolder, Warn log) {
         for (String dir : jar.directories()) {
             if (shouldExtract(dir + "x")) {
                 File d = safe(dataFolder, dir);
                 if (d != null && !d.exists() && !d.mkdirs()) {
-                    log.warning("Não foi possível criar a pasta " + d);
+                    log.warn("Não foi possível criar a pasta " + d);
                 }
             }
         }
@@ -52,7 +66,7 @@ public final class DataFolderSeeder {
                     os.close();
                 }
             } catch (IOException e) {
-                log.log(Level.WARNING, "Não foi possível gerar " + out + ": " + e.getMessage());
+                log.warn("Não foi possível gerar " + out + ": " + e.getMessage());
             }
         }
     }

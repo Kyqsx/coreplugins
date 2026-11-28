@@ -7,7 +7,7 @@ Os valores já vêm gerados e preenchidos. Você só precisa compilar, subir o s
 | URL da API | `pom.xml` (`license.api.url`) = `http://127.0.0.1:8080` | embutida no `corePlugins.jar` no build |
 | Pares de chaves RSA (atual + próximo) | tabela `server_secrets` no PostgreSQL | gerados no primeiro start; o servidor assina com a privada atual. Cifrados com `MASTER_KEY` se ela estiver definida (opcional no teste local, obrigatória em produção) |
 | Banco de dados | PostgreSQL (`docker compose up -d postgres`) | única opção: não há mais H2 nem arquivos; jars, chaves e contas ficam no banco |
-| Chaves públicas | `loader/src/main/resources/license-public.key` | uma por linha; o loader aceita qualquer uma. Baixe as duas de `/api/v1/public-keys` |
+| Chaves públicas | `loader-core/src/main/resources/license-public.key` | uma por linha; o loader aceita qualquer uma. Baixe as duas de `/api/v1/public-keys` |
 | Conta de admin | variáveis `ADMIN_EMAIL` e `ADMIN_PASSWORD` (mín. 12 caracteres) ao iniciar o servidor | **você escolhe**; nada de senha/token fixo no repositório. O perfil `local` dispensa o 2FA |
 | Site da loja | `http://127.0.0.1:8080/` | servido pelo próprio license-server (pasta `static/`) |
 | Pagamento | modo **simulado** por padrão | botão "Simular pagamento"; Mercado Pago só com variáveis (ver abaixo) |
@@ -56,8 +56,8 @@ Deixe esse terminal aberto. Teste em outro terminal:
 curl http://127.0.0.1:8080/api/v1/public-keys
 ```
 
-A primeira linha da resposta é a chave atual; ela precisa estar no `loader/src/main/resources/license-public.key`. Para o loader também aceitar a chave "próxima"
-(necessária para rotacionar sem redistribuir), grave a resposta inteira: `curl -s http://127.0.0.1:8080/api/v1/public-keys > loader/src/main/resources/license-public.key` e recompile o loader.
+A primeira linha da resposta é a chave atual; ela precisa estar no `loader-core/src/main/resources/license-public.key`. Para o loader também aceitar a chave "próxima"
+(necessária para rotacionar sem redistribuir), grave a resposta inteira: `curl -s http://127.0.0.1:8080/api/v1/public-keys > loader-core/src/main/resources/license-public.key` e recompile o loader.
 
 ## 3. Publicar o plugin de teste na loja
 
@@ -126,7 +126,7 @@ Para voltar: troque `revoke` por `activate`.
 
 - **Defina a `MASTER_KEY`** (`openssl rand -base64 32`) no ambiente do servidor. Na primeira subida com ela, o servidor cifra no próprio banco os segredos que estavam em texto puro.
 - **Gere um par de chaves novo**: num banco novo (ou apagando as linhas `rsa-keypair` e `rsa-keypair-next` de `server_secrets`) suba o servidor (ele cria outros), copie o resultado de
-  `/api/v1/public-keys` para `loader/src/main/resources/license-public.key` e recompile o loader.
+  `/api/v1/public-keys` para `loader-core/src/main/resources/license-public.key` e recompile o loader.
   A chave privada deste pacote não deve ser usada fora do teste local.
 - **Não use o perfil `local` em produção**: ele desliga o 2FA do painel. Em produção suba só com `ADMIN_EMAIL`/`ADMIN_PASSWORD` (a senha só precisa estar no ambiente na primeira subida) e cadastre o app de autenticação no primeiro login.
 - Compile com `-Dlicense.api.url=https://sua-api`. Veja o README para o checklist completo.

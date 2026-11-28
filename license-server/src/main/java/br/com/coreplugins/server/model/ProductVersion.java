@@ -22,6 +22,13 @@ public class ProductVersion {
     /** Notas da versão (texto puro), mostradas aos clientes em "Novidades" na Área do Cliente. Null = sem notas. */
     @Column(length = 4000)
     private String changelog;
+    /**
+     * Plataformas para as quais o jar tem descritor, separadas por vírgula: {@code bukkit} (plugin.yml),
+     * {@code bungee} (bungee.yml), {@code velocity} (velocity-plugin.json). Null nas versões enviadas antes do
+     * suporte a proxies: eram todas Bukkit.
+     */
+    @Column(length = 64)
+    private String platforms;
 
     protected ProductVersion() {
     }
@@ -41,6 +48,17 @@ public class ProductVersion {
     public Instant getCreatedAt() { return createdAt; }
     public String getChangelog() { return changelog; }
     public void setChangelog(String changelog) { this.changelog = changelog; }
+    public String getPlatforms() { return platforms == null || platforms.isBlank() ? "bukkit" : platforms; }
+    public void setPlatforms(String platforms) { this.platforms = platforms; }
+    /** Este jar roda na plataforma pedida pelo loader? */
+    public boolean supportsPlatform(String platform) {
+        for (String p : getPlatforms().split(",")) {
+            if (p.trim().equals(platform)) {
+                return true;
+            }
+        }
+        return false;
+    }
     public void setVersion(String version) { this.version = version; }
     public void setSha256(String sha256) { this.sha256 = sha256; }
     public void setSizeBytes(long sizeBytes) { this.sizeBytes = sizeBytes; }

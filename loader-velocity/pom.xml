@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <modelVersion>4.0.0</modelVersion>
+
+    <parent>
+        <groupId>br.com.coreplugins</groupId>
+        <artifactId>coreplugins</artifactId>
+        <version>1.0.0</version>
+    </parent>
+
+    <artifactId>coreplugins-loader-velocity</artifactId>
+    <name>coreplugins-loader-velocity</name>
+    <description>Loader para Velocity. Não é publicado sozinho: entra (shade) no corePlugins.jar do módulo loader.</description>
+
+    <properties>
+        <!-- O Velocity 3.x exige Java 17. As classes deste módulo só são carregadas pelo Velocity; no Bukkit/Bungee
+             (Java 8) o jar universal continua funcionando porque ninguém toca nelas. -->
+        <maven.compiler.release>17</maven.compiler.release>
+    </properties>
+
+    <dependencies>
+        <dependency>
+            <groupId>com.velocitypowered</groupId>
+            <artifactId>velocity-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>br.com.coreplugins</groupId>
+            <artifactId>coreplugins-api-velocity</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>br.com.coreplugins</groupId>
+            <artifactId>coreplugins-loader-core</artifactId>
+        </dependency>
+    </dependencies>
+
+    <build>
+        <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <configuration>
+                    <!-- gera o velocity-plugin.json a partir do @Plugin do LoaderVelocity -->
+                    <annotationProcessorPaths>
+                        <path>
+                            <groupId>com.velocitypowered</groupId>
+                            <artifactId>velocity-api</artifactId>
+                            <version>${velocity.version}</version>
+                        </path>
+                    </annotationProcessorPaths>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
+</project>

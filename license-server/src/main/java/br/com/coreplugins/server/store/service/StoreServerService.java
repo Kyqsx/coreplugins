@@ -54,6 +54,12 @@ public class StoreServerService {
         return admin.updateAddress(serverId, requireIp(ip), requirePort(port));
     }
 
+    /** Exclui o servidor do cliente (e os plugins marcados nele). Só o dono consegue. */
+    public void delete(Long customerId, Long serverId) {
+        owned(customerId, serverId);
+        admin.deleteServer(serverId);
+    }
+
     public AdminService.ServerView setProducts(Long customerId, Long serverId, List<Selection> selections) {
         owned(customerId, serverId);
         Set<String> mine = new HashSet<>();

@@ -32,16 +32,31 @@ public final class ProductClassLoader extends ClassLoader {
 
     private final ProductJar jar;
     private final String productName;
+    private final String[] extraParentOnly;
     private volatile boolean closed;
 
     public ProductClassLoader(ClassLoader parent, ProductJar jar, String productName) {
+        this(parent, jar, productName, new String[0]);
+    }
+
+    /**
+     * @param extraParentOnly prefixos de pacote que sempre vêm do pai, além dos padrões (usado pelos loaders de proxy:
+     *                        Velocity, Guava/Gson do BungeeCord etc.)
+     */
+    public ProductClassLoader(ClassLoader parent, ProductJar jar, String productName, String[] extraParentOnly) {
         super(parent);
         this.jar = jar;
         this.productName = productName;
+        this.extraParentOnly = extraParentOnly == null ? new String[0] : extraParentOnly.clone();
     }
 
-    private static boolean parentOnly(String name) {
+    private boolean parentOnly(String name) {
         for (String prefix : PARENT_ONLY) {
+            if (name.startsWith(prefix)) {
+                return true;
+            }
+        }
+        for (String prefix : extraParentOnly) {
             if (name.startsWith(prefix)) {
                 return true;
             }

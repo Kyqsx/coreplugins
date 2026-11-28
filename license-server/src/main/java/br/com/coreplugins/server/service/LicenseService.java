@@ -45,8 +45,26 @@ public class LicenseService {
         this.signing = signing;
     }
 
+    /** Plataformas que o loader pode declarar; qualquer outra coisa (ou nada, loaders antigos) vale como bukkit. */
+    private static final java.util.Set<String> PLATFORMS = java.util.Set.of("bukkit", "bungee", "velocity");
+
+    /** Loaders anteriores ao suporte a proxies não mandam a plataforma: eram todos Bukkit. */
     @Transactional
     public AuthResponse authenticate(String ip, int port, String nonce) {
+        return authenticate(ip, port, nonce, "bukkit");
+    }
+
+    /**
+     * @param platform {@code bukkit}, {@code bungee} ou {@code velocity}: só entram na resposta os produtos cuja
+     *                 versão escolhida tem descritor para ela. A string canônica assinada não muda.
+     */
+    @Transactional
+    public AuthResponse authenticate(String ip, int port, String nonce, String platform) {
+        String wanted = platform == null ? "bukkit" : platform.trim().toLowerCase(java.util.Locale.ROOT);
+        if (!PLATFORMS.contains(wanted)) {
+            wanted = "bukkit";
+        }
+        final String forPlatform = wanted;
         String address = Protocol.address(ip, port);
         Optional<AuthorizedServer> found = servers.findByIpAndPort(ip, port);
         if (found.isEmpty()) {
@@ -74,7 +92,8 @@ public class LicenseService {
             if (chosen.isEmpty()) {
                 chosen = versions.findByProductIdAndVersion(p.getId(), p.getLatestVersion());
             }
-            chosen.ifPresent(v -> grants.add(new GrantDto(p.getId(), v.getVersion(), v.getSha256())));
+            chosen.filter(v -> v.supportsPlatform(forPlatform))
+                    .ifPresent(v -> grants.add(new GrantDto(p.getId(), v.getVersion(), v.getSha256())));
         }
         return signed(Protocol.STATUS_OK, address, nonce, grants);
     }

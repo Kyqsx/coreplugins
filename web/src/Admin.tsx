@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
-import { brl } from './api';
-import type { ServerView } from './api';
+import { brl, BUG_PLATFORM, BUG_STATUS } from './api';
+import type { BugStatus, ServerView } from './api';
 
 // ---------- API de administração (login de admin + 2FA; sessão Bearer curta, só na aba, em sessionStorage) ----------
 interface AProduct { id: string; name: string; description: string | null; active: boolean; latestVersion: string | null; priceCents: number; category: string | null; command: string | null; youtubeId: string | null }
 interface AImage { id: number; position: number; contentType: string; sizeBytes: number }
-interface AVersion { id: number; productId: string; version: string; sha256: string; sizeBytes: number; createdAt: string; changelog: string | null }
+interface AVersion { id: number; productId: string; version: string; sha256: string; sizeBytes: number; createdAt: string; changelog: string | null; platforms?: string }
 interface ALoader { available: boolean; sizeBytes: number; sha256: string | null; updatedAt: string | null; source: 'database' | 'disk' | null }
 interface ACheckin { enabled: boolean; rewardsCents: number[]; resetOnMiss: boolean }
 interface ACustomer { id: number; name: string; email: string; createdAt: string; balanceCents: number }
 interface AOrder { id: number; customerId: number; customerEmail: string; status: string; totalCents: number; createdAt: string; paidAt: string | null; items: string[]; kind: string; discountCents: number; bonusCents: number; couponCode: string | null; paidWithBalance: boolean; balanceCents: number }
 interface ACoupon { id: number; code: string; kind: 'DISCOUNT' | 'DEPOSIT_BONUS'; valueType: 'PERCENT' | 'FIXED'; value: number; minCents: number; capCents: number | null; maxUses: number | null; maxUsesPerCustomer: number | null; usedCount: number; expiresAt: string | null; active: boolean; createdAt: string }
 interface AEntitlement { customerId: number; productId: string; createdAt: string }
+interface ABug { id: number; customerId: number; customerName: string; customerEmail: string; title: string; description: string; productId: string | null; productName: string | null; platform: string | null; status: BugStatus; adminNote: string | null; createdAt: string; updatedAt: string; attachments: { id: number; fileName: string; contentType: string; sizeBytes: number }[] }
 interface AuthResult { step: 'totp' | 'enroll' | 'done'; challenge: string | null; secret: string | null; otpauthUri: string | null; token: string | null; expiresAt: number | null; name: string | null; email: string | null }
 interface AdminSession { token: string; expiresAt: number; name: string; email: string }
 
@@ -52,6 +53,23 @@ async function acall<T>(method: string, path: string, body?: unknown, form?: For
 }
 const emsg = (e: unknown) => (e instanceof Error ? e.message : 'Algo deu errado.');
 
+/** Baixa um arquivo de /api/admin (a rota exige o token no cabeçalho, então um <a href> não serve). */
+async function adownload(path: string, filename: string): Promise<void> {
+  const session = getSession();
+  let res: Response;
+  try { res = await fetch('/api/admin' + path, { headers: session ? { Authorization: 'Bearer ' + session.token } : {} }); }
+  catch { throw new AdminError(0, 'Não foi possível falar com o servidor.'); }
+  if (!res.ok) {
+    if (res.status === 401) { setSession(null); window.dispatchEvent(new Event(LOGOUT_EVENT)); }
+    throw new AdminError(res.status, 'Não foi possível baixar o anexo (' + res.status + ').');
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 /** "29,90" ou "29.90" -> 2990 (centavos). null se inválido. */
 function parseBRL(t: string): number | null {
   let x = t.trim().replace(/^R\$\s*/, '');
@@ -66,8 +84,8 @@ const MAX_IMGS = 10;
 const fmtSize = (b: number) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
 
 // ---------- página ----------
-type Tab = 'resumo' | 'produtos' | 'pedidos' | 'clientes' | 'cupons' | 'checkin' | 'servidores';
-const TABS: [Tab, string][] = [['resumo', 'Resumo'], ['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['cupons', 'Cupons'], ['checkin', 'Check-in'], ['servidores', 'Servidores']];
+type Tab = 'resumo' | 'produtos' | 'pedidos' | 'clientes' | 'cupons' | 'checkin' | 'servidores' | 'bugs';
+const TABS: [Tab, string][] = [['resumo', 'Resumo'], ['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['cupons', 'Cupons'], ['checkin', 'Check-in'], ['servidores', 'Servidores'], ['bugs', 'Bugs']];
 
 export function AdminPage() {
   const [authed, setAuthed] = useState(false);
@@ -105,6 +123,7 @@ export function AdminPage() {
       {tab === 'cupons' && <Coupons />}
       {tab === 'checkin' && <CheckinAdmin />}
       {tab === 'servidores' && <Servers />}
+      {tab === 'bugs' && <Bugs />}
     </div>
   );
 }
@@ -468,11 +487,12 @@ function ProductEditor({ product, onChanged }: { product: AProduct; onChanged: (
       <h3>Versões</h3>
       {versions.err && <p className="notice bad" role="alert">{versions.err}</p>}
       {versions.data.length > 0 && <div className="scroll"><table>
-        <thead><tr><th>Versão</th><th>Enviada em</th><th>Tamanho</th><th>SHA-256</th><th /></tr></thead>
+        <thead><tr><th>Versão</th><th>Enviada em</th><th>Tamanho</th><th>Plataformas</th><th>SHA-256</th><th /></tr></thead>
         <tbody>{versions.data.map(v => (
           <tr key={v.id}>
             <td><strong>{v.version}</strong>{product.latestVersion === v.version && <> <span className="status PAID">mais recente</span></>}</td>
             <td>{fmtDate(v.createdAt)}</td><td>{fmtSize(v.sizeBytes)}</td>
+            <td>{(v.platforms ?? 'bukkit').split(',').map(p => ({ bukkit: 'Bukkit', bungee: 'BungeeCord', velocity: 'Velocity' } as Record<string, string>)[p] ?? p).join(', ')}</td>
             <td className="mono" title={v.sha256}>{v.sha256.slice(0, 12)}…</td>
             <td><div className="row" style={{ gap: 6 }}>
               {product.latestVersion !== v.version && <button className="btn small" disabled={busy} onClick={() => run(() => acall('PUT', '/products/' + product.id + '/latest', { version: v.version }), 'A versão ' + v.version + ' agora é a mais recente.')}>Tornar a mais recente</button>}
@@ -582,6 +602,93 @@ function Orders() {
             <td><span className={'status ' + o.status}>{STATUS[o.status] ?? o.status}</span></td><td>{fmtDate(o.createdAt)}</td><td>{fmtDate(o.paidAt)}</td></tr>))}</tbody>
       </table></div>}
     </div>
+  );
+}
+
+// ---------- reports de bug ----------
+function Bugs() {
+  const [filter, setFilter] = useState('');
+  const { data, err, ready, reload } = useLoad<ABug[]>('/bugs' + (filter ? '?status=' + filter : ''), []);
+  return (
+    <div className="stack">
+      <div className="row between">
+        <h3>Reports de bug</h3>
+        <span className="row">
+          <select value={filter} onChange={e => setFilter(e.target.value)} aria-label="Filtrar por status">
+            <option value="">Todos</option>
+            {(Object.keys(BUG_STATUS) as BugStatus[]).map(k => <option key={k} value={k}>{BUG_STATUS[k]}</option>)}
+          </select>
+          <button className="btn small" onClick={reload}>Atualizar</button>
+        </span>
+      </div>
+      {err && <p className="notice bad" role="alert">{err}</p>}
+      {ready && !err && data.length === 0 && <p className="muted">Nenhum report{filter ? ' com esse status' : ' ainda'}.</p>}
+      {data.length > 0 && <div className="scroll"><table>
+        <thead><tr><th>#</th><th>Cliente</th><th>Título</th><th>Plugin</th><th>Status</th><th>Enviado</th><th /></tr></thead>
+        <tbody>{data.map(b => <BugRow key={b.id + ':' + b.updatedAt} bug={b} reload={reload} />)}</tbody>
+      </table></div>}
+    </div>
+  );
+}
+
+function BugRow({ bug, reload }: { bug: ABug; reload: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<BugStatus>(bug.status);
+  const [note, setNote] = useState(bug.adminNote ?? '');
+  const [busy, setBusy] = useState(false);
+  const [msgNote, setMsgNote] = useState<{ ok: boolean; t: string } | null>(null);
+
+  const save = async () => {
+    setMsgNote(null); setBusy(true);
+    try { await acall('PUT', '/bugs/' + bug.id, { status, adminNote: note }); setMsgNote({ ok: true, t: 'Salvo.' }); reload(); }
+    catch (e) { setMsgNote({ ok: false, t: emsg(e) }); }
+    finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!window.confirm('Apagar o report #' + bug.id + ' e os anexos dele? Isso não tem volta.')) return;
+    setMsgNote(null); setBusy(true);
+    try { await acall('DELETE', '/bugs/' + bug.id); reload(); }
+    catch (e) { setMsgNote({ ok: false, t: emsg(e) }); setBusy(false); }
+  };
+  const download = async (a: ABug['attachments'][number]) => {
+    setMsgNote(null);
+    try { await adownload('/bugs/' + bug.id + '/attachments/' + a.id, a.fileName); }
+    catch (e) { setMsgNote({ ok: false, t: emsg(e) }); }
+  };
+
+  return (
+    <>
+      <tr>
+        <td>#{bug.id}</td>
+        <td>{bug.customerName}<br /><span className="muted">{bug.customerEmail}</span></td>
+        <td>{bug.title}{bug.attachments.length > 0 ? <><br /><span className="muted">{bug.attachments.length} {bug.attachments.length === 1 ? 'anexo' : 'anexos'}</span></> : null}</td>
+        <td>{bug.productName ?? '—'}{bug.platform ? <><br /><span className="muted">{BUG_PLATFORM[bug.platform] ?? bug.platform}</span></> : null}</td>
+        <td><span className={'status ' + bug.status}>{BUG_STATUS[bug.status]}</span></td>
+        <td>{fmtDate(bug.createdAt)}</td>
+        <td><button className="btn small" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Fechar' : 'Abrir'}</button></td>
+      </tr>
+      {open && <tr><td colSpan={7}>
+        <div className="stack">
+          <p className="bug-desc">{bug.description}</p>
+          {bug.attachments.length > 0 && <div className="bug-files" role="group" aria-label="Anexos">
+            {bug.attachments.map(a => <button key={a.id} type="button" className="btn small" onClick={() => download(a)} title={a.fileName}>{a.fileName} <span className="muted">({fmtSize(a.sizeBytes)})</span></button>)}
+          </div>}
+          <label className="f">Status
+            <select value={status} onChange={e => setStatus(e.target.value as BugStatus)}>
+              {(Object.keys(BUG_STATUS) as BugStatus[]).map(k => <option key={k} value={k}>{BUG_STATUS[k]}</option>)}
+            </select>
+          </label>
+          <label className="f">Resposta para o cliente <span className="muted">(ele vê na Área do Cliente)</span>
+            <textarea value={note} onChange={e => setNote(e.target.value)} maxLength={2000} />
+          </label>
+          <div className="row">
+            <button className="btn primary small" onClick={save} disabled={busy}>{busy ? 'Salvando…' : 'Salvar'}</button>
+            <button className="btn small" onClick={remove} disabled={busy}>Apagar report</button>
+          </div>
+          {msgNote && <p className={'notice' + (msgNote.ok ? '' : ' bad')} role={msgNote.ok ? 'status' : 'alert'}>{msgNote.t}</p>}
+        </div>
+      </td></tr>}
+    </>
   );
 }
 

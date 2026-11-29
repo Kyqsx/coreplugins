@@ -7,8 +7,9 @@ import { AuthModal } from './modals/AuthModal';
 import { CartModal } from './modals/CartModal';
 import { OrderLoginGate, OrderModal } from './modals/OrderModal';
 import { PaidModal } from './modals/PaidModal';
+import { PluginModal } from './modals/PluginModal';
 import { renderRoute } from './routes';
-import { go, parseOrderRoute, useHash } from './router';
+import { go, parseOrderRoute, parsePluginRoute, useHash } from './router';
 
 export function App() {
   const hash = useHash();
@@ -70,10 +71,17 @@ export function App() {
 
   const path = hash.replace(/^#/, '');
   const orderId = parseOrderRoute(path);
-  if (orderId === null) lastHash.current = hash;
+  const pluginId = parsePluginRoute(path);
+  const isOverlay = orderId !== null || pluginId !== null;
+  if (!isOverlay) lastHash.current = hash;
   // a página de fundo é a anterior; se o link foi aberto direto, cai em Pedidos (logado) ou na home
-  const bgPath = orderId !== null ? (lastHash.current ? lastHash.current.replace(/^#/, '') : session ? '/area/pedidos' : '/') : path;
+  const bgPath = orderId !== null
+    ? (lastHash.current ? lastHash.current.replace(/^#/, '') : session ? '/area/pedidos' : '/')
+    : pluginId !== null
+      ? (lastHash.current ? lastHash.current.replace(/^#/, '') : '/')
+      : path;
   const closeOrder = useCallback(() => { setOrderTick(t => t + 1); go(lastHash.current || (session ? '#/area/pedidos' : '#/')); }, [session]);
+  const closePlugin = useCallback(() => go(lastHash.current || '#/'), []);
 
   // link antigo #/carrinho: abre o modal e volta para a home
   useEffect(() => { if (path === '/carrinho') { setCartOpen(true); go('#/'); } }, [path]);
@@ -125,6 +133,7 @@ export function App() {
       {cartOpen && <CartModal cart={cart} setCart={updateCart} session={session} onClose={closeCart} openAuth={openAuth} order={cartOrder} setOrder={setCartOrder} orderItems={cartOrderItems} setOrderItems={setCartOrderItems} />}
       {orderId !== null && session && <OrderModal id={orderId} onClose={closeOrder} clearCart={() => updateCart([])} openCart={openCart} />}
       {orderId !== null && !session && <OrderLoginGate openAuth={openAuth} onClose={closeOrder} />}
+      {pluginId !== null && <PluginModal id={pluginId} cart={cart} setCart={updateCart} session={session} openCart={openCart} openAuth={openAuth} onClose={closePlugin} />}
       {paidOrder && <PaidModal order={paidOrder} onClose={() => setPaidOrder(null)} />}
       {authMode && <AuthModal mode={authMode} setMode={setAuthMode} onClose={closeAuth} onDone={s => { login(s); closeAuth(); if (cart.length) setCartOpen(true); }} />}
     </>

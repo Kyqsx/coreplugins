@@ -28,6 +28,13 @@ export interface BugReport { id: number; title: string; description: string; pro
 export const BUG_STATUS: Record<BugStatus, string> = { OPEN: 'Aberto', IN_REVIEW: 'Em análise', RESOLVED: 'Resolvido', REJECTED: 'Não é um bug' };
 export const BUG_PLATFORM: Record<string, string> = { bukkit: 'Spigot / Paper', bungee: 'BungeeCord', velocity: 'Velocity', site: 'Site / loja' };
 export const BUG_LIMITS = { files: 5, fileBytes: 5 * 1024 * 1024, totalBytes: 15 * 1024 * 1024, accept: '.png,.jpg,.jpeg,.gif,.webp,.log,.txt' };
+export interface ReviewItem { id: number; authorName: string; rating: number; comment: string | null; adminReply: string | null; adminReplyAt: string | null; createdAt: string; updatedAt: string }
+/** `distribution`: quantidade por nota, de 1 a 5 estrelas (índice 0 = 1 estrela). */
+export interface ReviewsView { average: number; count: number; distribution: number[]; items: ReviewItem[] }
+export interface MyReview { rating: number; comment: string | null; hidden: boolean; adminReply: string | null; adminReplyAt: string | null; createdAt: string; updatedAt: string }
+/** `canReview`: o cliente comprou o plugin. `review`: a avaliação dele (null se ainda não avaliou). */
+export interface MyReviewState { canReview: boolean; review: MyReview | null }
+export const REVIEW_MAX_COMMENT = 2000;
 export interface ServerView { id: number; customerId: number; ip: string; port: number; label: string | null; active: boolean; lastSeenAt: string | null; products: Grant[] }
 
 /** URL pública de uma imagem da galeria do plugin (a primeira da lista `images` é a capa). */
@@ -95,6 +102,11 @@ export const api = {
   loaderInfo: () => call<LoaderInfo>('GET', '/loader'),
   bugs: () => call<BugReport[]>('GET', '/bugs'),
   createBug: (form: FormData) => call<BugReport>('POST', '/bugs', form),
+  // avaliações: a lista é pública (sem login); as demais exigem login e ter comprado o plugin
+  reviews: (productId: string) => call<ReviewsView>('GET', '/products/' + encodeURIComponent(productId) + '/reviews'),
+  myReview: (productId: string) => call<MyReviewState>('GET', '/products/' + encodeURIComponent(productId) + '/reviews/mine'),
+  saveReview: (productId: string, rating: number, comment: string) => call<MyReview>('PUT', '/products/' + encodeURIComponent(productId) + '/reviews/mine', { rating, comment }),
+  deleteReview: (productId: string) => call<{ ok: boolean }>('DELETE', '/products/' + encodeURIComponent(productId) + '/reviews/mine'),
 };
 
 /**

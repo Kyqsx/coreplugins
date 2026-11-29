@@ -43,9 +43,14 @@ public class UserAuthFilter extends OncePerRequestFilter {
     private static final java.util.regex.Pattern PUBLIC_IMAGE =
             java.util.regex.Pattern.compile("^/api/store/products/[A-Za-z0-9._-]{1,64}/images/[0-9]{1,18}$");
 
+    /** Lista de avaliações do plugin (vitrine pública): caminho exato. Avaliar/editar (/reviews/mine) continua exigindo login. */
+    private static final java.util.regex.Pattern PUBLIC_REVIEWS =
+            java.util.regex.Pattern.compile("^/api/store/products/[A-Za-z0-9._-]{1,64}/reviews$");
+
     private static boolean isPublic(String uri) {
         return uri.equals("/api/store/catalog")
                 || PUBLIC_IMAGE.matcher(uri).matches()
+                || PUBLIC_REVIEWS.matcher(uri).matches()
                 || uri.startsWith("/api/store/auth/")
                 || uri.equals("/api/store/mercadopago/webhook");
     }

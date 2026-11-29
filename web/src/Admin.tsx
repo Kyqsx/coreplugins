@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { brl, BUG_PLATFORM, BUG_STATUS } from './api';
+import { brl, BUG_PLATFORM, BUG_STATUS, REVIEW_MAX_COMMENT } from './api';
+import { Stars } from './components/Reviews';
 import type { BugStatus, ServerView } from './api';
 
 // ---------- API de administração (login de admin + 2FA; sessão Bearer curta, só na aba, em sessionStorage) ----------
@@ -13,6 +14,7 @@ interface AOrder { id: number; customerId: number; customerEmail: string; status
 interface ACoupon { id: number; code: string; kind: 'DISCOUNT' | 'DEPOSIT_BONUS'; valueType: 'PERCENT' | 'FIXED'; value: number; minCents: number; capCents: number | null; maxUses: number | null; maxUsesPerCustomer: number | null; usedCount: number; expiresAt: string | null; active: boolean; createdAt: string }
 interface AEntitlement { customerId: number; productId: string; createdAt: string }
 interface ABug { id: number; customerId: number; customerName: string; customerEmail: string; title: string; description: string; productId: string | null; productName: string | null; platform: string | null; status: BugStatus; adminNote: string | null; createdAt: string; updatedAt: string; attachments: { id: number; fileName: string; contentType: string; sizeBytes: number }[] }
+interface AReview { id: number; productId: string; productName: string; customerId: number; customerName: string; customerEmail: string; rating: number; comment: string | null; hidden: boolean; adminReply: string | null; adminReplyAt: string | null; createdAt: string; updatedAt: string }
 interface AuthResult { step: 'totp' | 'enroll' | 'done'; challenge: string | null; secret: string | null; otpauthUri: string | null; token: string | null; expiresAt: number | null; name: string | null; email: string | null }
 interface AdminSession { token: string; expiresAt: number; name: string; email: string }
 
@@ -84,8 +86,8 @@ const MAX_IMGS = 10;
 const fmtSize = (b: number) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
 
 // ---------- página ----------
-type Tab = 'resumo' | 'produtos' | 'pedidos' | 'clientes' | 'cupons' | 'checkin' | 'servidores' | 'bugs';
-const TABS: [Tab, string][] = [['resumo', 'Resumo'], ['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['cupons', 'Cupons'], ['checkin', 'Check-in'], ['servidores', 'Servidores'], ['bugs', 'Bugs']];
+type Tab = 'resumo' | 'produtos' | 'pedidos' | 'clientes' | 'cupons' | 'checkin' | 'servidores' | 'avaliacoes' | 'bugs';
+const TABS: [Tab, string][] = [['resumo', 'Resumo'], ['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['cupons', 'Cupons'], ['checkin', 'Check-in'], ['servidores', 'Servidores'], ['avaliacoes', 'Avaliações'], ['bugs', 'Bugs']];
 
 export function AdminPage() {
   const [authed, setAuthed] = useState(false);
@@ -123,6 +125,7 @@ export function AdminPage() {
       {tab === 'cupons' && <Coupons />}
       {tab === 'checkin' && <CheckinAdmin />}
       {tab === 'servidores' && <Servers />}
+      {tab === 'avaliacoes' && <ReviewsAdmin />}
       {tab === 'bugs' && <Bugs />}
     </div>
   );
@@ -602,6 +605,88 @@ function Orders() {
             <td><span className={'status ' + o.status}>{STATUS[o.status] ?? o.status}</span></td><td>{fmtDate(o.createdAt)}</td><td>{fmtDate(o.paidAt)}</td></tr>))}</tbody>
       </table></div>}
     </div>
+  );
+}
+
+// ---------- avaliações dos plugins ----------
+function ReviewsAdmin() {
+  const [productId, setProductId] = useState('');
+  const [visibility, setVisibility] = useState('');
+  const products = useLoad<AProduct[]>('/products', []);
+  const qs = [productId && 'productId=' + encodeURIComponent(productId), visibility && 'visibility=' + visibility].filter(Boolean).join('&');
+  const { data, err, ready, reload } = useLoad<AReview[]>('/reviews' + (qs ? '?' + qs : ''), []);
+  return (
+    <div className="stack">
+      <div className="row between">
+        <h3>Avaliações dos plugins</h3>
+        <span className="row">
+          <select value={productId} onChange={e => setProductId(e.target.value)} aria-label="Filtrar por plugin">
+            <option value="">Todos os plugins</option>
+            {products.data.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <select value={visibility} onChange={e => setVisibility(e.target.value)} aria-label="Filtrar por visibilidade">
+            <option value="">Todas</option>
+            <option value="visible">Públicas</option>
+            <option value="hidden">Ocultas</option>
+          </select>
+          <button className="btn small" onClick={reload}>Atualizar</button>
+        </span>
+      </div>
+      {err && <p className="notice bad" role="alert">{err}</p>}
+      {ready && !err && data.length === 0 && <p className="muted">Nenhuma avaliação{qs ? ' com esse filtro' : ' ainda'}.</p>}
+      {data.length > 0 && <div className="scroll"><table>
+        <thead><tr><th>Plugin</th><th>Cliente</th><th>Nota</th><th>Comentário</th><th>Estado</th><th>Enviada</th><th /></tr></thead>
+        <tbody>{data.map(r => <ReviewRow key={r.id + ':' + r.updatedAt + ':' + r.hidden + ':' + (r.adminReply ?? '')} review={r} reload={reload} />)}</tbody>
+      </table></div>}
+    </div>
+  );
+}
+
+function ReviewRow({ review, reload }: { review: AReview; reload: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [reply, setReply] = useState(review.adminReply ?? '');
+  const [busy, setBusy] = useState(false);
+  const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
+
+  const update = async (body: { hidden?: boolean; reply?: string }, okText: string) => {
+    setNote(null); setBusy(true);
+    try { await acall('PUT', '/reviews/' + review.id, body); setNote({ ok: true, t: okText }); reload(); }
+    catch (e) { setNote({ ok: false, t: emsg(e) }); }
+    finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!window.confirm('Apagar esta avaliação de ' + review.customerName + '? Isso não tem volta (para só esconder do público, use Ocultar).')) return;
+    setNote(null); setBusy(true);
+    try { await acall('DELETE', '/reviews/' + review.id); reload(); }
+    catch (e) { setNote({ ok: false, t: emsg(e) }); setBusy(false); }
+  };
+
+  return (
+    <>
+      <tr>
+        <td>{review.productName}</td>
+        <td>{review.customerName}<br /><span className="muted">{review.customerEmail}</span></td>
+        <td><Stars value={review.rating} /></td>
+        <td>{review.comment ? (review.comment.length > 70 ? review.comment.slice(0, 70) + '…' : review.comment) : <span className="muted">(sem comentário)</span>}{review.adminReply ? <><br /><span className="muted">respondida</span></> : null}</td>
+        <td><span className={'status ' + (review.hidden ? 'CANCELLED' : 'PAID')}>{review.hidden ? 'Oculta' : 'Pública'}</span></td>
+        <td>{fmtDate(review.createdAt)}</td>
+        <td><button className="btn small" onClick={() => setOpen(o => !o)} aria-expanded={open}>{open ? 'Fechar' : 'Abrir'}</button></td>
+      </tr>
+      {open && <tr><td colSpan={7}>
+        <div className="stack">
+          {review.comment ? <p className="bug-desc review-text">{review.comment}</p> : <p className="muted">O cliente não escreveu comentário.</p>}
+          <label className="f">Resposta pública <span className="muted">(aparece embaixo da avaliação, na página do plugin; vazio apaga)</span>
+            <textarea value={reply} onChange={e => setReply(e.target.value)} maxLength={REVIEW_MAX_COMMENT} />
+          </label>
+          <div className="row">
+            <button className="btn primary small" onClick={() => update({ reply }, reply.trim() ? 'Resposta salva.' : 'Resposta apagada.')} disabled={busy}>{busy ? 'Salvando…' : 'Salvar resposta'}</button>
+            <button className="btn small" onClick={() => update({ hidden: !review.hidden }, review.hidden ? 'Avaliação visível de novo.' : 'Avaliação oculta.')} disabled={busy}>{review.hidden ? 'Mostrar' : 'Ocultar'}</button>
+            <button className="btn small" onClick={remove} disabled={busy}>Apagar</button>
+          </div>
+          {note && <p className={'notice' + (note.ok ? '' : ' bad')} role={note.ok ? 'status' : 'alert'}>{note.t}</p>}
+        </div>
+      </td></tr>}
+    </>
   );
 }
 

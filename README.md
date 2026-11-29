@@ -93,6 +93,21 @@ Cada plugin passa a ter uma página própria, `#/plugin/<id>`: é o link para co
   (coluna `product_versions.changelog`, até 4000 caracteres, texto puro) são escritas no painel admin ao **enviar** ou **editar**
   uma versão. Versões ainda não liberadas como "mais recente" não aparecem.
 
+### Avaliações dos plugins
+
+Na página do plugin (`#/plugin/<id>`) aparece a seção **Avaliações**: média, distribuição de 1 a 5 estrelas e a lista de comentários.
+
+- **Quem avalia:** só quem comprou o plugin (tem o direito de uso). Uma avaliação por cliente e plugin: nota de 1 a 5 e comentário
+  opcional (até 2000 caracteres). **Publica na hora**, sem moderação prévia; o cliente pode editar ou apagar a própria avaliação.
+  O nome aparece abreviado ("Maria S."), o e-mail nunca é exposto.
+- **API do site:** `GET /api/store/products/{id}/reviews` (pública, sem login); `GET|PUT|DELETE /api/store/products/{id}/reviews/mine`
+  (exige login; o `PUT` exige ter comprado, senão 403).
+- **Admin** (aba **Avaliações**, `/api/admin/reviews`): filtra por plugin e por públicas/ocultas; **responde** (a resposta aparece
+  embaixo da avaliação, publicamente), **oculta/mostra** (some da página pública; o autor continua vendo a dele, marcada como
+  oculta, e se ele editar ela continua oculta) ou **apaga**. Resposta vazia apaga a resposta.
+- Apagar um plugin apaga as avaliações dele. Tirar um plugin de um cliente (revogar) **não** apaga a avaliação que ele já fez.
+  Tabela `plugin_reviews`, criada pelo `ddl-auto: update`.
+
 ## Build
 
 Requisitos: JDK 21 e Maven 3.9+.

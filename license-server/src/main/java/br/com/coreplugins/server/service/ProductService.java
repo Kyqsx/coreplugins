@@ -10,6 +10,7 @@ import br.com.coreplugins.server.repo.ProductRepository;
 import br.com.coreplugins.server.repo.ProductVersionRepository;
 import br.com.coreplugins.server.repo.ServerProductRepository;
 import br.com.coreplugins.server.store.repo.EntitlementRepository;
+import br.com.coreplugins.server.store.repo.PluginReviewRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -39,6 +40,7 @@ public class ProductService {
     private final EntitlementRepository entitlements;
     private final ProductJarRepository jars;
     private final ProductImageRepository images;
+    private final PluginReviewRepository reviews;
 
     /** Limites da galeria: protegem o banco (as imagens ficam no PostgreSQL) e o tempo de carregamento da página. */
     public static final int MAX_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -46,13 +48,15 @@ public class ProductService {
 
     public ProductService(ProductRepository products, ProductVersionRepository versions,
                           ServerProductRepository serverProducts, EntitlementRepository entitlements,
-                          ProductJarRepository jars, ProductImageRepository images) {
+                          ProductJarRepository jars, ProductImageRepository images,
+                          PluginReviewRepository reviews) {
         this.products = products;
         this.versions = versions;
         this.serverProducts = serverProducts;
         this.entitlements = entitlements;
         this.jars = jars;
         this.images = images;
+        this.reviews = reviews;
     }
 
     public static void requireSafe(String value, String what) {
@@ -188,6 +192,7 @@ public class ProductService {
         serverProducts.deleteByProductId(productId);
         entitlements.deleteByProductId(productId);
         images.deleteByProductId(productId);
+        reviews.deleteByProductId(productId);
         versions.deleteAll(versions.findByProductIdOrderByCreatedAtDesc(productId));
         products.delete(product);
         products.flush();

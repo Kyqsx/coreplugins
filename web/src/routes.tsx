@@ -3,9 +3,7 @@ import type { Session } from './api';
 import { AdminPage } from './Admin';
 import { NeedLogin } from './components/NeedLogin';
 import { HomePage } from './pages/HomePage';
-import { PluginPage } from './pages/PluginPage';
 import { ClientArea } from './pages/area/ClientArea';
-import { safeDecode } from './router';
 
 /** O que o App entrega para as páginas (carrinho, sessão e abertura dos modais). */
 export interface RouteCtx {
@@ -26,10 +24,6 @@ interface Route {
 // A primeira rota que bater vence; a home é o padrão.
 // (#/pedido/ID e #/carrinho não estão aqui: abrem modais por cima da página atual, ver App.tsx)
 const ROUTES: Route[] = [
-  {
-    match: p => p.startsWith('/plugin/'),
-    render: (p, c) => <PluginPage id={safeDecode(p.slice(8))} cart={c.cart} setCart={c.setCart} session={c.session} openCart={c.openCart} />,
-  },
   {
     match: p => p === '/admin',
     render: () => <AdminPage />,

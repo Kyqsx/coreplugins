@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, brl, imageUrl } from '../api';
 import type { CatalogItem, Session } from '../api';
 import { CatTag, PixelIcon } from '../components/PixelIcon';
+import { Reviews } from '../components/Reviews';
 import { msg } from '../lib/format';
 
 // ---------- página do plugin: galeria de imagens + vídeo de showcase ----------
@@ -54,7 +55,7 @@ export function Gallery({ productId, name, images }: { productId: string; name: 
   );
 }
 
-export function PluginPage({ id, cart, setCart, session, openCart }: { id: string; cart: string[]; setCart: (c: string[]) => void; session: Session | null; openCart: () => void }) {
+export function PluginPage({ id, cart, setCart, session, openCart, openAuth }: { id: string; cart: string[]; setCart: (c: string[]) => void; session: Session | null; openCart: () => void; openAuth: (m: 'login' | 'register') => void }) {
   const [items, setItems] = useState<CatalogItem[] | null>(null);
   const [owned, setOwned] = useState(false);
   const [err, setErr] = useState('');
@@ -75,7 +76,6 @@ export function PluginPage({ id, cart, setCart, session, openCart }: { id: strin
   const inCart = !!p && cart.includes(p.id);
   return (
     <div className="stack">
-      <p><a href="#/"><i className="fa-solid fa-arrow-left" aria-hidden="true" /> Todos os plugins</a></p>
       {err && <p className="notice bad" role="alert">{err}</p>}
       {items === null && !err && <p className="muted">Carregando…</p>}
       {items !== null && !p && <p className="notice" role="status">Plugin não encontrado. <a href="#/">Ver o catálogo</a></p>}
@@ -104,6 +104,7 @@ export function PluginPage({ id, cart, setCart, session, openCart }: { id: strin
           </aside>
         </div>
       )}
+      {p && <Reviews productId={p.id} productName={p.name} session={session} openAuth={openAuth} />}
     </div>
   );
 }

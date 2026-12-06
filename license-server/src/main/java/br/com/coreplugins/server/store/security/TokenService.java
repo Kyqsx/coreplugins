@@ -3,87 +3,77 @@ package br.com.coreplugins.server.store.security;
 import br.com.coreplugins.server.config.LicenseProperties;
 import br.com.coreplugins.server.crypto.SecretStore;
 import jakarta.annotation.PostConstruct;
-import org.springframework.stereotype.Service;
-
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.Optional;
 import java.util.OptionalLong;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.stereotype.Service;
 
-/** Emite e valida tokens de sessão. O segredo é gerado na primeira execução e fica no PostgreSQL (server_secrets/token-secret). */
 @Service
 public class TokenService {
+   private static final long TTL_MILLIS = 604800000L;
+   public static final long ADMIN_TTL_MILLIS = 3600000L;
+   private static final long CHALLENGE_TTL_MILLIS = 300000L;
+   private final LicenseProperties props;
+   private final SecretStore secrets;
+   private TokenCodec codec;
+   private TokenCodec adminCodec;
+   private TokenCodec challengeCodec;
 
-    private static final long TTL_MILLIS = 7L * 24 * 60 * 60 * 1000;
-    /** Sessão do painel admin: curta de propósito. */
-    public static final long ADMIN_TTL_MILLIS = 60L * 60 * 1000;
-    /** Tempo para digitar o código 2FA depois de acertar a senha. */
-    private static final long CHALLENGE_TTL_MILLIS = 5L * 60 * 1000;
+   public TokenService(LicenseProperties props, SecretStore secrets) {
+      this.props = props;
+      this.secrets = secrets;
+   }
 
-    private final LicenseProperties props;
-    private final SecretStore secrets;
-    private TokenCodec codec;
-    // Cada finalidade tem um segredo derivado próprio: um token de cliente nunca vale como sessão de admin
-    // (nem o contrário), e o "desafio" do 2FA nunca vale como sessão.
-    private TokenCodec adminCodec;
-    private TokenCodec challengeCodec;
+   @PostConstruct
+   void init() {
+      String stored = this.secrets.getOrCreate("token-secret", this.props.seedTokenSecret(), () -> {
+         byte[] random = new byte[48];
+         (new SecureRandom()).nextBytes(random);
+         return Base64.getEncoder().encodeToString(random);
+      });
+      byte[] secret = Base64.getDecoder().decode(stored.trim());
+      this.codec = new TokenCodec(secret);
+      this.adminCodec = new TokenCodec(derive(secret, "admin-session"));
+      this.challengeCodec = new TokenCodec(derive(secret, "admin-2fa-challenge"));
+   }
 
-    public TokenService(LicenseProperties props, SecretStore secrets) {
-        this.props = props;
-        this.secrets = secrets;
-    }
+   private static byte[] derive(byte[] secret, String label) {
+      try {
+         Mac m = Mac.getInstance("HmacSHA256");
+         m.init(new SecretKeySpec(secret, "HmacSHA256"));
+         return m.doFinal(label.getBytes(StandardCharsets.UTF_8));
+      } catch (GeneralSecurityException e) {
+         throw new IllegalStateException(e);
+      }
+   }
 
-    @PostConstruct
-    void init() {
-        String stored = secrets.getOrCreate("token-secret", props.seedTokenSecret(), () -> {
-            byte[] random = new byte[48];
-            new SecureRandom().nextBytes(random);
-            return Base64.getEncoder().encodeToString(random);
-        });
-        byte[] secret = Base64.getDecoder().decode(stored.trim());
-        codec = new TokenCodec(secret);
-        adminCodec = new TokenCodec(derive(secret, "admin-session"));
-        challengeCodec = new TokenCodec(derive(secret, "admin-2fa-challenge"));
-    }
+   public String issue(long userId, int version) {
+      return this.codec.issue(userId, System.currentTimeMillis() + 604800000L, version);
+   }
 
-    private static byte[] derive(byte[] secret, String label) {
-        try {
-            Mac m = Mac.getInstance("HmacSHA256");
-            m.init(new SecretKeySpec(secret, "HmacSHA256"));
-            return m.doFinal(label.getBytes(StandardCharsets.UTF_8));
-        } catch (GeneralSecurityException e) {
-            throw new IllegalStateException(e);
-        }
-    }
+   public Optional verify(String token) {
+      return this.codec.verify(token, System.currentTimeMillis());
+   }
 
-    /** {@code version} = versão de sessão atual da conta; subir esse número no banco invalida todos os tokens emitidos antes. */
-    public String issue(long userId, int version) {
-        return codec.issue(userId, System.currentTimeMillis() + TTL_MILLIS, version);
-    }
+   public String issueAdmin(long adminId, int version) {
+      return this.adminCodec.issue(adminId, System.currentTimeMillis() + 3600000L, version);
+   }
 
-    public Optional<TokenCodec.Claims> verify(String token) {
-        return codec.verify(token, System.currentTimeMillis());
-    }
+   public Optional verifyAdmin(String token) {
+      return this.adminCodec.verify(token, System.currentTimeMillis());
+   }
 
-    public String issueAdmin(long adminId, int version) {
-        return adminCodec.issue(adminId, System.currentTimeMillis() + ADMIN_TTL_MILLIS, version);
-    }
+   public String issueChallenge(long adminId) {
+      return this.challengeCodec.issue(adminId, System.currentTimeMillis() + 300000L, 0);
+   }
 
-    public Optional<TokenCodec.Claims> verifyAdmin(String token) {
-        return adminCodec.verify(token, System.currentTimeMillis());
-    }
-
-    /** O desafio do 2FA vale 5 min e não é sessão; a versão não se aplica (sempre 0). */
-    public String issueChallenge(long adminId) {
-        return challengeCodec.issue(adminId, System.currentTimeMillis() + CHALLENGE_TTL_MILLIS, 0);
-    }
-
-    public OptionalLong verifyChallenge(String token) {
-        Optional<TokenCodec.Claims> c = challengeCodec.verify(token, System.currentTimeMillis());
-        return c.isPresent() ? OptionalLong.of(c.get().id()) : OptionalLong.empty();
-    }
+   public OptionalLong verifyChallenge(String token) {
+      Optional<TokenCodec.Claims> c = this.challengeCodec.verify(token, System.currentTimeMillis());
+      return c.isPresent() ? OptionalLong.of(((TokenCodec.Claims)c.get()).id()) : OptionalLong.empty();
+   }
 }

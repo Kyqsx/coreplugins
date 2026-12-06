@@ -12,7 +12,7 @@ import br.com.coreplugins.server.service.LoaderService;
 import br.com.coreplugins.server.service.ProductService;
 import br.com.coreplugins.server.store.model.Entitlement;
 import br.com.coreplugins.server.store.repo.EntitlementRepository;
-import br.com.coreplugins.server.store.security.UserAuthFilter;
+import br.com.coreplugins.server.store.security.CaptchaService;
 import br.com.coreplugins.server.store.service.AuthService;
 import br.com.coreplugins.server.store.service.CheckinService;
 import br.com.coreplugins.server.store.service.OrderService;
@@ -21,368 +21,346 @@ import br.com.coreplugins.server.store.service.WalletService;
 import br.com.coreplugins.server.web.ApiException;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.io.IOException;
-import java.time.Instant;
-import java.util.ArrayList;
-import java.util.concurrent.TimeUnit;
-import java.util.List;
-import java.util.Map;
-
-/**
- * API do site: catálogo, conta, pedidos, biblioteca e servidores (Área do
- * Cliente).
- */
 @RestController
-@RequestMapping("/api/store")
+@RequestMapping({"/api/store"})
 public class StoreController {
+   private final AuthService auth;
+   private final OrderService orders;
+   private final StoreServerService servers;
+   private final ProductRepository products;
+   private final EntitlementRepository entitlements;
+   private final ProductVersionRepository versions;
+   private final LicenseProperties props;
+   private final WalletService wallet;
+   private final ProductService productService;
+   private final CheckinService checkin;
+   private final LoaderService loader;
+   private final CaptchaService captcha;
 
-    public record RegisterReq(String name, String email, String password) {
-    }
+   public StoreController(AuthService auth, OrderService orders, StoreServerService servers, ProductRepository products, EntitlementRepository entitlements, ProductVersionRepository versions, LicenseProperties props, WalletService wallet, ProductService productService, CheckinService checkin, LoaderService loader, CaptchaService captcha) {
+      this.auth = auth;
+      this.orders = orders;
+      this.servers = servers;
+      this.products = products;
+      this.entitlements = entitlements;
+      this.versions = versions;
+      this.props = props;
+      this.wallet = wallet;
+      this.productService = productService;
+      this.checkin = checkin;
+      this.loader = loader;
+      this.captcha = captcha;
+   }
 
-    public record LoginReq(String email, String password) {
-    }
+   @GetMapping({"/catalog"})
+   public List catalog() {
+      List<CatalogItem> out = new ArrayList();
+      Map<String, List<Long>> media = this.productService.imageIdsByProduct();
 
-    public record PasswordReq(String currentPassword, String newPassword) {
-    }
+      for(Product p : this.products.findAll()) {
+         if (p.isActive() && p.getPriceCents() > 0 && p.getLatestVersion() != null) {
+            out.add(item(p, (List)media.getOrDefault(p.getId(), List.of())));
+         }
+      }
 
-    /** {@code useBalance}: usa o saldo no pagamento (cobre tudo ou, se não bastar, parte, e o resto vai no PIX). {@code couponCode}: cupom de desconto (opcional). */
-    public record CheckoutReq(List<String> productIds, String couponCode, Boolean useBalance) {
-    }
+      out.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
+      return out;
+   }
 
-    public record QuoteReq(List<String> productIds, String couponCode) {
-    }
+   @GetMapping({"/products/{id}/images/{imageId}"})
+   public ResponseEntity image(@PathVariable String id, @PathVariable Long imageId) {
+      return (ResponseEntity)this.productService.imageContent(id, imageId).map((img) -> ((ResponseEntity.BodyBuilder)((ResponseEntity.BodyBuilder)((ResponseEntity.BodyBuilder)ResponseEntity.ok().contentType(MediaType.parseMediaType(img.contentType())).contentLength((long)img.data().length).cacheControl(CacheControl.maxAge(365L, TimeUnit.DAYS).cachePublic().immutable())).header("X-Content-Type-Options", new String[]{"nosniff"})).header("Content-Security-Policy", new String[]{"default-src 'none'; sandbox"})).body(img.data())).orElseGet(() -> ResponseEntity.notFound().build());
+   }
 
-    public record DepositReq(Integer amountCents, String couponCode) {
-    }
+   @PostMapping({"/auth/register"})
+   public AuthService.Registered register(@RequestBody RegisterReq r, HttpServletRequest req) {
+      return this.auth.register(r.name(), r.email(), r.password(), ClientIp.safe(req, this.props.trustForwardedFor()));
+   }
 
-    public record ServerReq(String ip, Integer port, String label) {
-    }
+   @PostMapping({"/auth/resend-verification"})
+   public Map resendVerification(@RequestBody EmailReq r, HttpServletRequest req) {
+      this.auth.resendVerification(r.email(), ClientIp.safe(req, this.props.trustForwardedFor()));
+      return Map.of("ok", true, "message", "Se esse e-mail tiver uma conta pendente, enviamos um novo link de confirmação.");
+   }
 
-    public record AddressReq(String ip, Integer port) {
-    }
+   @PostMapping({"/auth/verify-email"})
+   public Map verifyEmail(@RequestBody TokenReq r, HttpServletRequest req) {
+      this.auth.verifyEmail(r.token(), ClientIp.safe(req, this.props.trustForwardedFor()));
+      return Map.of("ok", true);
+   }
 
-    public record ProductsReq(List<StoreServerService.Selection> products) {
-    }
+   @PostMapping({"/auth/login"})
+   public AuthService.Session login(@RequestBody LoginReq r, HttpServletRequest req) {
+      return this.auth.login(r.email(), r.password(), r.captchaToken(), ClientIp.safe(req, this.props.trustForwardedFor()));
+   }
 
-    /**
-     * {@code images}: ids das imagens na ordem da galeria (a primeira é a capa), servidas em
-     * /api/store/products/{id}/images/{imageId}. {@code youtubeId}: vídeo de showcase (null = sem vídeo).
-     */
-    public record CatalogItem(String id, String name, String description, String category, String command,
-            int priceCents, String version, List<Long> images, String youtubeId) {
-    }
+   @PostMapping({"/auth/forgot-password"})
+   public Map forgotPassword(@RequestBody ForgotPasswordReq r, HttpServletRequest req) {
+      this.auth.forgotPassword(r.email(), ClientIp.safe(req, this.props.trustForwardedFor()));
+      return Map.of("ok", true, "message", "Se esse e-mail tiver uma conta, enviamos um link para redefinir a senha.");
+   }
 
-    public record VersionView(String version, Instant createdAt) {
-    }
+   @PostMapping({"/auth/reset-password"})
+   public AuthService.Session resetPassword(@RequestBody ResetPasswordReq r, HttpServletRequest req) {
+      return this.auth.resetPassword(r.token(), r.newPassword(), ClientIp.safe(req, this.props.trustForwardedFor()));
+   }
 
-    /**
-     * Plugin comprado + todas as versões que o cliente pode escolher (mais nova
-     * primeiro).
-     */
-    public record LibraryItem(String id, String name, String description, String category, String command,
-            int priceCents, String version, List<Long> images, List<VersionView> versions) {
-    }
+   @GetMapping({"/auth/captcha"})
+   public Map captchaConfig() {
+      return this.captcha.enabled() ? Map.of("enabled", true, "siteKey", this.captcha.siteKey()) : Map.of("enabled", false);
+   }
 
-    public record Me(Long id, String name, String email, long balanceCents) {
-    }
+   @PostMapping({"/mercadopago/webhook"})
+   public Map webhook(@RequestBody(required = false) JsonNode body, @RequestParam(value = "data.id",required = false) String queryId) {
+      String id = queryId;
+      if (queryId == null && body != null) {
+         id = body.path("data").path("id").asText((String)null);
+      }
 
-    /** Uma versão publicada de um plugin que o cliente comprou, com as notas ({@code changelog}, pode ser null). */
-    public record UpdateView(String productId, String productName, String category, String version,
-            String changelog, Instant createdAt, boolean latest, Long imageId) {
-    }
+      this.orders.onPaymentNotification(id);
+      return Map.of("ok", true);
+   }
 
-    /** O corePlugins.jar (o loader) que o cliente instala: se há arquivo para baixar, o tamanho e a data dele. */
-    public record LoaderInfo(boolean available, long sizeBytes, Instant updatedAt) {
-    }
+   @PostMapping({"/logout"})
+   public Map logout(HttpServletRequest req) {
+      this.auth.logout((Long)req.getAttribute("coreplugins.userId"));
+      return Map.of("ok", true);
+   }
 
-    private final AuthService auth;
-    private final OrderService orders;
-    private final StoreServerService servers;
-    private final ProductRepository products;
-    private final EntitlementRepository entitlements;
-    private final ProductVersionRepository versions;
-    private final LicenseProperties props;
-    private final WalletService wallet;
-    private final ProductService productService;
-    private final CheckinService checkin;
-    private final LoaderService loader;
+   @PutMapping({"/password"})
+   public AuthService.Session changePassword(@RequestBody PasswordReq r, HttpServletRequest req) {
+      return this.auth.changePassword((Long)req.getAttribute("coreplugins.userId"), r.currentPassword(), r.newPassword(), ClientIp.safe(req, this.props.trustForwardedFor()));
+   }
 
-    public StoreController(AuthService auth, OrderService orders, StoreServerService servers,
-            ProductRepository products, EntitlementRepository entitlements,
-            ProductVersionRepository versions, LicenseProperties props, WalletService wallet,
-            ProductService productService, CheckinService checkin, LoaderService loader) {
-        this.auth = auth;
-        this.orders = orders;
-        this.servers = servers;
-        this.products = products;
-        this.entitlements = entitlements;
-        this.versions = versions;
-        this.props = props;
-        this.wallet = wallet;
-        this.productService = productService;
-        this.checkin = checkin;
-        this.loader = loader;
-    }
+   @GetMapping({"/me"})
+   public Me me(HttpServletRequest req) {
+      Customer c = this.customer(req);
+      this.orders.releaseExpired(c.getId());
+      return new Me(c.getId(), c.getName(), c.getEmail(), this.wallet.balance(c.getId()));
+   }
 
-    // ---- público
+   @PostMapping({"/orders"})
+   public OrderService.OrderView checkout(@RequestBody CheckoutReq r, HttpServletRequest req) {
+      return this.orders.checkout(this.customer(req), r.productIds(), r.couponCode(), Boolean.TRUE.equals(r.useBalance()));
+   }
 
-    @GetMapping("/catalog")
-    public List<CatalogItem> catalog() {
-        List<CatalogItem> out = new ArrayList<>();
-        Map<String, List<Long>> media = productService.imageIdsByProduct();
-        for (Product p : products.findAll()) {
-            if (p.isActive() && p.getPriceCents() > 0 && p.getLatestVersion() != null) {
-                out.add(item(p, media.getOrDefault(p.getId(), List.of())));
+   @PostMapping({"/quote"})
+   public OrderService.Quote quote(@RequestBody QuoteReq r, HttpServletRequest req) {
+      return this.orders.quote(this.customer(req), r.productIds(), r.couponCode());
+   }
+
+   @GetMapping({"/wallet"})
+   public WalletService.WalletView wallet(HttpServletRequest req) {
+      this.orders.releaseExpired(this.customer(req).getId());
+      return this.wallet.view(this.customer(req).getId());
+   }
+
+   @PostMapping({"/deposits/quote"})
+   public OrderService.DepositQuote quoteDeposit(@RequestBody DepositReq r, HttpServletRequest req) {
+      return this.orders.quoteDeposit(this.customer(req), r.amountCents() == null ? 0 : r.amountCents(), r.couponCode());
+   }
+
+   @PostMapping({"/deposits"})
+   public OrderService.OrderView deposit(@RequestBody DepositReq r, HttpServletRequest req) {
+      return this.orders.createDeposit(this.customer(req), r.amountCents() == null ? 0 : r.amountCents(), r.couponCode());
+   }
+
+   @GetMapping({"/orders"})
+   public List orders(HttpServletRequest req) {
+      return this.orders.list(this.customer(req).getId());
+   }
+
+   @GetMapping({"/orders/{id}"})
+   public OrderService.OrderView order(@PathVariable Long id, HttpServletRequest req) {
+      return this.orders.get(this.customer(req).getId(), id);
+   }
+
+   @GetMapping({"/library"})
+   public List library(HttpServletRequest req) {
+      List<LibraryItem> out = new ArrayList();
+      Map<String, List<Long>> media = this.productService.imageIdsByProduct();
+
+      for(Entitlement e : this.entitlements.findByCustomerId(this.customer(req).getId())) {
+         this.products.findById(e.getProductId()).ifPresent((p) -> {
+            List<VersionView> vs = new ArrayList();
+
+            for(ProductVersion v : this.versions.findByProductIdOrderByCreatedAtDesc(p.getId())) {
+               vs.add(new VersionView(v.getVersion(), v.getCreatedAt()));
             }
-        }
-        out.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
-        return out;
-    }
 
-    /**
-     * Imagem da vitrine (pública, sem login). O conteúdo de um id nunca muda, então o navegador pode guardar para sempre.
-     * O tipo vem do que foi detectado nos bytes no upload (só png/jpeg/webp/gif); nosniff + CSP restrita evitam que
-     * algo estranho seja interpretado como página.
-     */
-    @GetMapping("/products/{id}/images/{imageId}")
-    public ResponseEntity<byte[]> image(@PathVariable String id, @PathVariable Long imageId) {
-        return productService.imageContent(id, imageId)
-                .map(img -> ResponseEntity.ok()
-                        .contentType(MediaType.parseMediaType(img.contentType()))
-                        .contentLength(img.data().length)
-                        .cacheControl(CacheControl.maxAge(365, TimeUnit.DAYS).cachePublic().immutable())
-                        .header("X-Content-Type-Options", "nosniff")
-                        .header("Content-Security-Policy", "default-src 'none'; sandbox")
-                        .body(img.data()))
-                .orElseGet(() -> ResponseEntity.notFound().build());
-    }
+            out.add(new LibraryItem(p.getId(), p.getName(), p.getDescription(), p.getCategory(), p.getCommand(), p.getPriceCents(), p.getLatestVersion(), (List)media.getOrDefault(p.getId(), List.of()), vs));
+         });
+      }
 
-    @PostMapping("/auth/register")
-    public AuthService.Session register(@RequestBody RegisterReq r, HttpServletRequest req) {
-        return auth.register(r.name(), r.email(), r.password(), ClientIp.safe(req, props.trustForwardedFor()));
-    }
+      return out;
+   }
 
-    @PostMapping("/auth/login")
-    public AuthService.Session login(@RequestBody LoginReq r, HttpServletRequest req) {
-        return auth.login(r.email(), r.password(), ClientIp.safe(req, props.trustForwardedFor()));
-    }
+   @GetMapping({"/updates"})
+   public List updates(HttpServletRequest req) {
+      List<UpdateView> out = new ArrayList();
+      Map<String, List<Long>> media = this.productService.imageIdsByProduct();
 
-    /**
-     * Webhook do Mercado Pago: o corpo só diz qual pagamento consultar. Sempre 200
-     * para não gerar reentregas à toa.
-     */
-    @PostMapping("/mercadopago/webhook")
-    public Map<String, Object> webhook(@RequestBody(required = false) JsonNode body,
-            @RequestParam(value = "data.id", required = false) String queryId) {
-        String id = queryId;
-        if (id == null && body != null) {
-            id = body.path("data").path("id").asText(null);
-        }
-        orders.onPaymentNotification(id);
-        return Map.of("ok", true);
-    }
+      for(Entitlement e : this.entitlements.findByCustomerId(this.customer(req).getId())) {
+         this.products.findById(e.getProductId()).ifPresent((p) -> {
+            List<ProductVersion> vs = this.versions.findByProductIdOrderByCreatedAtDesc(p.getId());
+            List<Long> images = (List)media.getOrDefault(p.getId(), List.of());
+            Long imageId = images.isEmpty() ? null : (Long)images.get(0);
+            Instant released = null;
 
-    // ---- logado
+            for(ProductVersion v : vs) {
+               if (v.getVersion().equals(p.getLatestVersion())) {
+                  released = v.getCreatedAt();
+               }
+            }
 
-    /**
-     * Fora de /auth/ de propósito: tudo em /auth/ é público, e estas duas exigem
-     * estar logado.
-     */
-    @PostMapping("/logout")
-    public Map<String, Object> logout(HttpServletRequest req) {
-        auth.logout((Long) req.getAttribute(UserAuthFilter.USER_ATTR));
-        return Map.of("ok", true);
-    }
+            for(ProductVersion v : vs) {
+               if (released != null && !v.getCreatedAt().isAfter(released)) {
+                  out.add(new UpdateView(p.getId(), p.getName(), p.getCategory(), v.getVersion(), v.getChangelog(), v.getCreatedAt(), v.getVersion().equals(p.getLatestVersion()), imageId));
+               }
+            }
 
-    @PutMapping("/password")
-    public AuthService.Session changePassword(@RequestBody PasswordReq r, HttpServletRequest req) {
-        return auth.changePassword((Long) req.getAttribute(UserAuthFilter.USER_ATTR), r.currentPassword(),
-                r.newPassword(),
-                ClientIp.safe(req, props.trustForwardedFor()));
-    }
+         });
+      }
 
-    @GetMapping("/me")
-    public Me me(HttpServletRequest req) {
-        Customer c = customer(req);
-        orders.releaseExpired(c.getId());
-        return new Me(c.getId(), c.getName(), c.getEmail(), wallet.balance(c.getId()));
-    }
+      out.sort((a, b) -> b.createdAt().compareTo(a.createdAt()));
+      return (List)(out.size() > 20 ? new ArrayList(out.subList(0, 20)) : out);
+   }
 
-    @PostMapping("/orders")
-    public OrderService.OrderView checkout(@RequestBody CheckoutReq r, HttpServletRequest req) {
-        return orders.checkout(customer(req), r.productIds(), r.couponCode(), Boolean.TRUE.equals(r.useBalance()));
-    }
+   @GetMapping({"/checkin"})
+   public CheckinService.View checkinView(HttpServletRequest req) {
+      return this.checkin.view(this.customer(req).getId());
+   }
 
-    /** Prévia do carrinho: subtotal, desconto do cupom, total e saldo do cliente. */
-    @PostMapping("/quote")
-    public OrderService.Quote quote(@RequestBody QuoteReq r, HttpServletRequest req) {
-        return orders.quote(customer(req), r.productIds(), r.couponCode());
-    }
+   @PostMapping({"/checkin"})
+   public CheckinService.Claimed checkinClaim(HttpServletRequest req) {
+      Long id = this.customer(req).getId();
 
-    /** Saldo e extrato da carteira. */
-    @GetMapping("/wallet")
-    public WalletService.WalletView wallet(HttpServletRequest req) {
-        orders.releaseExpired(customer(req).getId());
-        return wallet.view(customer(req).getId());
-    }
+      try {
+         return this.checkin.claim(id);
+      } catch (DataIntegrityViolationException var4) {
+         throw ApiException.bad("Você já fez o check-in de hoje. Volte amanhã!");
+      }
+   }
 
-    @PostMapping("/deposits/quote")
-    public OrderService.DepositQuote quoteDeposit(@RequestBody DepositReq r, HttpServletRequest req) {
-        return orders.quoteDeposit(customer(req), r.amountCents() == null ? 0 : r.amountCents(), r.couponCode());
-    }
+   @GetMapping({"/loader"})
+   public LoaderInfo loaderInfo() {
+      LoaderService.Info i = this.loader.info();
+      return new LoaderInfo(i.available(), i.sizeBytes(), i.updatedAt());
+   }
 
-    /** Cria um depósito (PIX). O saldo só entra quando o pagamento é confirmado. */
-    @PostMapping("/deposits")
-    public OrderService.OrderView deposit(@RequestBody DepositReq r, HttpServletRequest req) {
-        return orders.createDeposit(customer(req), r.amountCents() == null ? 0 : r.amountCents(), r.couponCode());
-    }
+   @GetMapping({"/loader/download"})
+   public ResponseEntity loaderDownload() throws IOException {
+      byte[] data = this.loader.bytes().orElseThrow(() -> ApiException.notFound("O corePlugins.jar ainda não está disponível para download."));
+      return ((ResponseEntity.BodyBuilder)((ResponseEntity.BodyBuilder)((ResponseEntity.BodyBuilder)ResponseEntity.ok().contentType(MediaType.parseMediaType("application/java-archive")).contentLength((long)data.length).cacheControl(CacheControl.noStore())).header("Content-Disposition", new String[]{"attachment; filename=\"corePlugins.jar\""})).header("X-Content-Type-Options", new String[]{"nosniff"})).body(data);
+   }
 
-    @GetMapping("/orders")
-    public List<OrderService.OrderView> orders(HttpServletRequest req) {
-        return orders.list(customer(req).getId());
-    }
+   @GetMapping({"/servers"})
+   public List servers(HttpServletRequest req) {
+      return this.servers.list(this.customer(req).getId());
+   }
 
-    @GetMapping("/orders/{id}")
-    public OrderService.OrderView order(@PathVariable Long id, HttpServletRequest req) {
-        return orders.get(customer(req).getId(), id);
-    }
+   @PostMapping({"/servers"})
+   public AdminService.ServerView createServer(@RequestBody ServerReq r, HttpServletRequest req) {
+      return this.servers.create(this.customer(req).getId(), r.ip(), r.port(), r.label());
+   }
 
-    @PostMapping("/orders/{id}/simulate-pay")
-    public OrderService.OrderView simulatePay(@PathVariable Long id, HttpServletRequest req) {
-        return orders.simulatePay(customer(req).getId(), id);
-    }
+   @PutMapping({"/servers/{id}/address"})
+   public AdminService.ServerView changeAddress(@PathVariable Long id, @RequestBody AddressReq r, HttpServletRequest req) {
+      return this.servers.changeAddress(this.customer(req).getId(), id, r.ip(), r.port(), r.label());
+   }
 
-    /** Plugins que o cliente comprou. */
-    @GetMapping("/library")
-    public List<LibraryItem> library(HttpServletRequest req) {
-        List<LibraryItem> out = new ArrayList<>();
-        Map<String, List<Long>> media = productService.imageIdsByProduct();
-        for (Entitlement e : entitlements.findByCustomerId(customer(req).getId())) {
-            products.findById(e.getProductId()).ifPresent(p -> {
-                List<VersionView> vs = new ArrayList<>();
-                for (ProductVersion v : versions.findByProductIdOrderByCreatedAtDesc(p.getId())) {
-                    vs.add(new VersionView(v.getVersion(), v.getCreatedAt()));
-                }
-                out.add(new LibraryItem(p.getId(), p.getName(), p.getDescription(), p.getCategory(), p.getCommand(),
-                        p.getPriceCents(), p.getLatestVersion(), media.getOrDefault(p.getId(), List.of()), vs));
-            });
-        }
-        return out;
-    }
+   @PutMapping({"/servers/{id}/products"})
+   public AdminService.ServerView setProducts(@PathVariable Long id, @RequestBody ProductsReq r, HttpServletRequest req) {
+      return this.servers.setProducts(this.customer(req).getId(), id, r.products());
+   }
 
-    /**
-     * Novidades: versões publicadas dos plugins que o cliente comprou, da mais nova para a mais antiga (até 20).
-     * Versões enviadas depois da "mais recente" (ainda não liberadas) não aparecem.
-     */
-    @GetMapping("/updates")
-    public List<UpdateView> updates(HttpServletRequest req) {
-        List<UpdateView> out = new ArrayList<>();
-        Map<String, List<Long>> media = productService.imageIdsByProduct();
-        for (Entitlement e : entitlements.findByCustomerId(customer(req).getId())) {
-            products.findById(e.getProductId()).ifPresent(p -> {
-                List<ProductVersion> vs = versions.findByProductIdOrderByCreatedAtDesc(p.getId());
-                List<Long> images = media.getOrDefault(p.getId(), List.of());
-                Long imageId = images.isEmpty() ? null : images.get(0);
-                Instant released = null;
-                for (ProductVersion v : vs) {
-                    if (v.getVersion().equals(p.getLatestVersion())) {
-                        released = v.getCreatedAt();
-                    }
-                }
-                for (ProductVersion v : vs) {
-                    if (released != null && !v.getCreatedAt().isAfter(released)) {
-                        out.add(new UpdateView(p.getId(), p.getName(), p.getCategory(), v.getVersion(), v.getChangelog(),
-                                v.getCreatedAt(), v.getVersion().equals(p.getLatestVersion()), imageId));
-                    }
-                }
-            });
-        }
-        out.sort((a, b) -> b.createdAt().compareTo(a.createdAt()));
-        return out.size() > 20 ? new ArrayList<>(out.subList(0, 20)) : out;
-    }
+   @DeleteMapping({"/servers/{id}"})
+   public void deleteServer(@PathVariable Long id, HttpServletRequest req) {
+      this.servers.delete(this.customer(req).getId(), id);
+   }
 
-    // ---- check-in diário
+   private Customer customer(HttpServletRequest req) {
+      return this.auth.require((Long)req.getAttribute("coreplugins.userId"));
+   }
 
-    @GetMapping("/checkin")
-    public CheckinService.View checkinView(HttpServletRequest req) {
-        return checkin.view(customer(req).getId());
-    }
+   private static CatalogItem item(Product p, List images) {
+      return new CatalogItem(p.getId(), p.getName(), p.getDescription(), p.getCategory(), p.getCommand(), p.getPriceCents(), p.getLatestVersion(), images, p.getYoutubeId(), p.getMcVersions());
+   }
 
-    @PostMapping("/checkin")
-    public CheckinService.Claimed checkinClaim(HttpServletRequest req) {
-        Long id = customer(req).getId();
-        try {
-            return checkin.claim(id);
-        } catch (DataIntegrityViolationException e) {
-            // dois cliques ao mesmo tempo: o segundo bateu na restrição (cliente, dia) e nada foi creditado
-            throw ApiException.bad("Você já fez o check-in de hoje. Volte amanhã!");
-        }
-    }
+   public static record RegisterReq(String name, String email, String password) {
+   }
 
-    // ---- download do loader (corePlugins.jar). Exige login: não está na lista de rotas públicas do UserAuthFilter.
+   public static record LoginReq(String email, String password, String captchaToken) {
+   }
 
-    @GetMapping("/loader")
-    public LoaderInfo loaderInfo() {
-        LoaderService.Info i = loader.info();
-        return new LoaderInfo(i.available(), i.sizeBytes(), i.updatedAt());
-    }
+   public static record PasswordReq(String currentPassword, String newPassword) {
+   }
 
-    @GetMapping("/loader/download")
-    public ResponseEntity<byte[]> loaderDownload() throws IOException {
-        byte[] data = loader.bytes()
-                .orElseThrow(() -> ApiException.notFound("O corePlugins.jar ainda não está disponível para download."));
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType("application/java-archive"))
-                .contentLength(data.length)
-                .cacheControl(CacheControl.noStore())
-                .header("Content-Disposition", "attachment; filename=\"corePlugins.jar\"")
-                .header("X-Content-Type-Options", "nosniff")
-                .body(data);
-    }
+   public static record ForgotPasswordReq(String email) {
+   }
 
-    @GetMapping("/servers")
-    public List<AdminService.ServerView> servers(HttpServletRequest req) {
-        return servers.list(customer(req).getId());
-    }
+   public static record EmailReq(String email) {
+   }
 
-    @PostMapping("/servers")
-    public AdminService.ServerView createServer(@RequestBody ServerReq r, HttpServletRequest req) {
-        return servers.create(customer(req).getId(), r.ip(), r.port(), r.label());
-    }
+   public static record TokenReq(String token) {
+   }
 
-    @PutMapping("/servers/{id}/address")
-    public AdminService.ServerView changeAddress(@PathVariable Long id, @RequestBody AddressReq r,
-            HttpServletRequest req) {
-        return servers.changeAddress(customer(req).getId(), id, r.ip(), r.port());
-    }
+   public static record ResetPasswordReq(String token, String newPassword) {
+   }
 
-    /**
-     * O botão "Atualizar": define exatamente quais plugins rodam neste IP:porta.
-     */
-    @PutMapping("/servers/{id}/products")
-    public AdminService.ServerView setProducts(@PathVariable Long id, @RequestBody ProductsReq r,
-            HttpServletRequest req) {
-        return servers.setProducts(customer(req).getId(), id, r.products());
-    }
+   public static record CheckoutReq(List productIds, String couponCode, Boolean useBalance) {
+   }
 
-    /** Exclui o servidor (e os plugins marcados nele). */
-    @DeleteMapping("/servers/{id}")
-    public void deleteServer(@PathVariable Long id, HttpServletRequest req) {
-        servers.delete(customer(req).getId(), id);
-    }
+   public static record QuoteReq(List productIds, String couponCode) {
+   }
 
-    private Customer customer(HttpServletRequest req) {
-        return auth.require((Long) req.getAttribute(UserAuthFilter.USER_ATTR));
-    }
+   public static record DepositReq(Integer amountCents, String couponCode) {
+   }
 
-    private static CatalogItem item(Product p, List<Long> images) {
-        return new CatalogItem(p.getId(), p.getName(), p.getDescription(), p.getCategory(), p.getCommand(),
-                p.getPriceCents(), p.getLatestVersion(), images, p.getYoutubeId());
-    }
+   public static record ServerReq(String ip, Integer port, String label) {
+   }
+
+   public static record AddressReq(String ip, Integer port, String label) {
+   }
+
+   public static record ProductsReq(List products) {
+   }
+
+   public static record CatalogItem(String id, String name, String description, String category, String command, int priceCents, String version, List images, String youtubeId, String mcVersions) {
+   }
+
+   public static record VersionView(String version, Instant createdAt) {
+   }
+
+   public static record LibraryItem(String id, String name, String description, String category, String command, int priceCents, String version, List images, List versions) {
+   }
+
+   public static record Me(Long id, String name, String email, long balanceCents) {
+   }
+
+   public static record UpdateView(String productId, String productName, String category, String version, String changelog, Instant createdAt, boolean latest, Long imageId) {
+   }
+
+   public static record LoaderInfo(boolean available, long sizeBytes, Instant updatedAt) {
+   }
 }

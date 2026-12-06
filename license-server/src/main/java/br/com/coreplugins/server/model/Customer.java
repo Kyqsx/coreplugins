@@ -1,78 +1,150 @@
 package br.com.coreplugins.server.model;
 
-import jakarta.persistence.*;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.time.Instant;
 
 @Entity
-@Table(name = "customers")
+@Table(
+   name = "customers"
+)
 public class Customer {
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-    @Column(nullable = false)
-    private String name;
-    @Column(nullable = false, unique = true)
-    private String email;
-    @Column(nullable = false)
-    private Instant createdAt = Instant.now();
-    /** PBKDF2; null para clientes criados só pela API admin (sem acesso ao site). */
-    private String passwordHash;
+   @Id
+   @GeneratedValue(
+      strategy = GenerationType.IDENTITY
+   )
+   private Long id;
+   @Column(
+      nullable = false
+   )
+   private String name;
+   @Column(
+      nullable = false,
+      unique = true
+   )
+   private String email;
+   @Column(
+      nullable = false
+   )
+   private Instant createdAt = Instant.now();
+   private String passwordHash;
+   public static final String ROLE_ADMIN = "ADMIN";
+   public static final String ROLE_CUSTOMER = "CUSTOMER";
+   @Column(
+      length = 16
+   )
+   private String role;
+   private String totpSecret;
+   private Boolean totpEnabled;
+   private Long totpLastStep;
+   private Integer sessionVersion;
+   private Boolean emailVerified;
+   private Long balanceCents;
 
-    public static final String ROLE_ADMIN = "ADMIN";
-    public static final String ROLE_CUSTOMER = "CUSTOMER";
+   protected Customer() {
+   }
 
-    /** {@code ADMIN} ou {@code CUSTOMER}; nulo (contas antigas) vale CUSTOMER. Nunca vem do corpo de uma requisição. */
-    @Column(length = 16)
-    private String role;
-    /** Segredo TOTP em Base32. Só existe para administradores. */
-    private String totpSecret;
-    /** Só vira true depois que o admin provou, com um código, que o app de autenticação foi configurado. */
-    private Boolean totpEnabled;
-    /** Último passo de 30 s aceito: impede reutilizar o mesmo código (replay). */
-    private Long totpLastStep;
+   public Customer(String name, String email) {
+      this.name = name;
+      this.email = email;
+   }
 
-    /**
-     * "Versão de sessão": vai dentro de todo token emitido. Subir esse número (sair, trocar a senha, reset de admin)
-     * invalida na hora todos os tokens anteriores da conta. Nulo (contas antigas) vale 0.
-     */
-    private Integer sessionVersion;
+   public Long getId() {
+      return this.id;
+   }
 
-    /** Saldo da carteira em centavos. Só muda pelas consultas atômicas do CustomerRepository (credit/debit). Nulo vale 0. */
-    private Long balanceCents;
+   @JsonIgnore
+   public int getSessionVersion() {
+      return this.sessionVersion == null ? 0 : this.sessionVersion;
+   }
 
-    protected Customer() {
-    }
+   public void revokeSessions() {
+      this.sessionVersion = this.getSessionVersion() + 1;
+   }
 
-    public Customer(String name, String email) {
-        this.name = name;
-        this.email = email;
-    }
+   public long getBalanceCents() {
+      return this.balanceCents == null ? 0L : this.balanceCents;
+   }
 
-    public Long getId() { return id; }
-    @JsonIgnore
-    public int getSessionVersion() { return sessionVersion == null ? 0 : sessionVersion; }
-    /** Derruba todas as sessões desta conta (site e painel). */
-    public void revokeSessions() { sessionVersion = getSessionVersion() + 1; }
-    public long getBalanceCents() { return balanceCents == null ? 0L : balanceCents; }
-    public String getName() { return name; }
-    public String getEmail() { return email; }
-    public Instant getCreatedAt() { return createdAt; }
-    @JsonIgnore
-    public String getPasswordHash() { return passwordHash; }
-    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+   public String getName() {
+      return this.name;
+   }
 
-    public String getRole() { return role == null ? ROLE_CUSTOMER : role; }
-    public void setRole(String role) { this.role = role; }
-    @JsonIgnore
-    public boolean isAdmin() { return ROLE_ADMIN.equals(role); }
-    @JsonIgnore
-    public String getTotpSecret() { return totpSecret; }
-    public void setTotpSecret(String totpSecret) { this.totpSecret = totpSecret; }
-    @JsonIgnore
-    public boolean isTotpEnabled() { return Boolean.TRUE.equals(totpEnabled); }
-    public void setTotpEnabled(boolean totpEnabled) { this.totpEnabled = totpEnabled; }
-    @JsonIgnore
-    public Long getTotpLastStep() { return totpLastStep; }
-    public void setTotpLastStep(Long totpLastStep) { this.totpLastStep = totpLastStep; }
+   public void setName(String name) {
+      this.name = name;
+   }
+
+   public String getEmail() {
+      return this.email;
+   }
+
+   public void setEmail(String email) {
+      this.email = email;
+   }
+
+   public Instant getCreatedAt() {
+      return this.createdAt;
+   }
+
+   @JsonIgnore
+   public String getPasswordHash() {
+      return this.passwordHash;
+   }
+
+   public void setPasswordHash(String passwordHash) {
+      this.passwordHash = passwordHash;
+   }
+
+   public boolean isEmailVerified() {
+      return this.emailVerified == null || this.emailVerified;
+   }
+
+   public void setEmailVerified(boolean emailVerified) {
+      this.emailVerified = emailVerified;
+   }
+
+   public String getRole() {
+      return this.role == null ? "CUSTOMER" : this.role;
+   }
+
+   public void setRole(String role) {
+      this.role = role;
+   }
+
+   @JsonIgnore
+   public boolean isAdmin() {
+      return "ADMIN".equals(this.role);
+   }
+
+   @JsonIgnore
+   public String getTotpSecret() {
+      return this.totpSecret;
+   }
+
+   public void setTotpSecret(String totpSecret) {
+      this.totpSecret = totpSecret;
+   }
+
+   @JsonIgnore
+   public boolean isTotpEnabled() {
+      return Boolean.TRUE.equals(this.totpEnabled);
+   }
+
+   public void setTotpEnabled(boolean totpEnabled) {
+      this.totpEnabled = totpEnabled;
+   }
+
+   @JsonIgnore
+   public Long getTotpLastStep() {
+      return this.totpLastStep;
+   }
+
+   public void setTotpLastStep(Long totpLastStep) {
+      this.totpLastStep = totpLastStep;
+   }
 }

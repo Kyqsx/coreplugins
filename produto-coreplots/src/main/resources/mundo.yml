@@ -1,0 +1,32 @@
+# ============ corePlots - mundo de terrenos ============
+# O mundo NÃO é criado automaticamente: um admin cria em /plot > Administração > Criar mundo.
+# Os valores abaixo são só os INICIAIS do menu de criação: o admin ajusta tudo lá e o resultado fica gravado no banco.
+# Depois que o mundo existe, mudar aqui não muda o mundo. O nome e as regras (gamerules) são lidos daqui a cada partida.
+# Equivalência com o worlds.yml do PlotSquared está entre parênteses.
+
+nome: plots
+tamanho-plot: 42         # lado do terreno, 16 a 128                  (plot.size)
+largura-rua: 7           # 3 a 15                                     (road.width)
+deslocamento-x: 0        # desloca a grade, -64 a 64                  (road.offset.x)
+deslocamento-z: 0        #                                            (road.offset.z)
+altura-chao: 64          # Y do piso dos terrenos                     (plot.height)
+altura-rua: 64           # Y da superfície da rua                     (road.height)
+altura-muro: 64          # até onde vai o enchimento do muro          (wall.height)
+altura-min-geracao: -64  # nada é gerado abaixo; bedrock fica aqui    (world.min_gen_height)
+altura-max-geracao: 319  # teto de todas as alturas                   (world.max_gen_height)
+bedrock: true            # bedrock no nível mínimo                    (plot.bedrock)
+topo-do-muro: true       # bloco de muro livre sobre o enchimento     (wall.place_top_block)
+bioma: PLAINS            #                                            (plot.biome)
+# Cada bloco aceita um nome ("STONE") ou uma mistura com pesos ("STONE:50,ANDESITE:30,DIORITE:20", até 6 blocos).
+blocos:
+  base: STONE                       # enchimento do terreno e da rua    (plot.filling)
+  camada: DIRT                      # 3 blocos sob o piso, só nos terrenos; vazio = sem camada
+  chao: GRASS_BLOCK                 # piso do terreno                   (plot.floor)
+  rua: SMOOTH_STONE                 # superfície da rua                 (road.block)
+  muro-enchimento: STONE            # corpo do muro                     (wall.filling)
+  muro-livre: STONE_BRICK_SLAB      # topo do muro de terreno sem dono  (wall.block)
+  muro-ocupado: SANDSTONE_SLAB      # topo do muro padrão de terreno com dono (wall.block_claimed; o dono pode trocar no menu)
+regras:                  # gamerules aplicadas ao mundo
+  doMobSpawning: true
+  doFireTick: false
+  keepInventory: true

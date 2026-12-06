@@ -1,26 +1,44 @@
 package br.com.coreplugins.server.model;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import java.time.Instant;
 
-/** Segredos gerados pelo próprio servidor (par RSA, segredo das sessões). Ficam no PostgreSQL, não em arquivos. */
 @Entity
-@Table(name = "server_secrets")
+@Table(
+   name = "server_secrets"
+)
 public class ServerSecret {
-    @Id
-    @Column(length = 64)
-    private String name;
+   @Id
+   @Column(
+      length = 64
+   )
+   private String name;
+   @Column(
+      name = "secret_value",
+      nullable = false,
+      columnDefinition = "text"
+   )
+   private String value;
+   @Column(
+      nullable = false
+   )
+   private Instant createdAt = Instant.now();
 
-    @Column(name = "secret_value", nullable = false, columnDefinition = "text")
-    private String value;
+   protected ServerSecret() {
+   }
 
-    @Column(nullable = false)
-    private Instant createdAt = Instant.now();
+   public String getName() {
+      return this.name;
+   }
 
-    protected ServerSecret() {
-    }
+   public String getValue() {
+      return this.value;
+   }
 
-    public String getName() { return name; }
-    public String getValue() { return value; }
-    public Instant getCreatedAt() { return createdAt; }
+   public Instant getCreatedAt() {
+      return this.createdAt;
+   }
 }

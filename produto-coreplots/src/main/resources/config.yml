@@ -1,0 +1,59 @@
+# ============ corePlots ============
+# Banco de dados: sqlite (padrão, um arquivo na pasta do plugin, não precisa de nada) ou mysql.
+# As tabelas são criadas sozinhas. O mundo de terrenos tem o próprio arquivo: mundo.yml.
+banco:
+  tipo: sqlite             # sqlite | mysql
+  prefixo: coreplots_      # prefixo das tabelas (vale para os dois)
+  sqlite:
+    arquivo: database.db   # fica em plugins/corePlots/
+  mysql:                   # só é usado se tipo: mysql
+    host: localhost
+    porta: 3306
+    banco: coreplots
+    usuario: root
+    senha: ""
+    parametros: "useSSL=false&autoReconnect=true&characterEncoding=utf8&createDatabaseIfNotExist=true"
+
+# As configurações do mundo (tamanho do terreno, rua, alturas, blocos, bioma, gamerules) estão em mundo.yml.
+
+limites:
+  padrao: 1                # quantos terrenos cada jogador pode ter por padrão
+  # Maior valor vence: dê a permissão coreplots.limite.<número> (ex.: coreplots.limite.3) pelo seu plugin de grupos/ranks.
+
+economia:
+  fonte: auto              # auto (detecta sozinho) | vault | nenhuma
+  moeda: ""                # vazio = primeira economia detectada (dá para escolher no menu de administração)
+  permitir-sem-economia: false   # false = ações pagas ficam bloqueadas se nenhuma economia for detectada
+  precos:
+    adquirir: 10000        # preço do 1º terreno
+    aumento-por-terreno: 5000    # somado por cada terreno que o jogador já tem
+    limpar: 0
+    mesclar: 0             # preço para mesclar dois terrenos (0 = grátis)
+  taxa-venda: 5            # % que o vendedor perde ao vender um terreno
+  passo-venda: [1000, 10000, 100000, 1000000]   # botões +/- do menu de venda
+
+recursos:                  # liga/desliga para todos (também no menu /plot > Administração)
+  mesclar: true            # jogadores podem mesclar terrenos vizinhos seus
+  borda: true              # jogadores podem trocar a borda (bloco de cima do muro)
+  parede: true             # jogadores podem trocar a parede (enchimento do muro)
+
+mesclar:
+  max-terrenos: 0          # máximo de terrenos juntos num grupo mesclado (0 = ilimitado)
+
+flags-padrao:              # valores iniciais de cada terreno (e valores nas ruas)
+  pvp: false
+  monstros: false
+  animais: true
+  explosoes: false
+  fogo: false
+  interacao-visitantes: false
+  fechado: false
+
+visual:
+  mensagem-ao-entrar: true     # action bar ao entrar/sair de um terreno
+
+limpeza:
+  blocos-por-tick: 60000       # limpar/abandonar roda em fatias para não travar o servidor
+
+salvamento:
+  atraso-ticks: 40             # espera após uma mudança antes de gravar no banco

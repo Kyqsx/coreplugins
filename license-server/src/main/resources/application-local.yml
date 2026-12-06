@@ -2,3 +2,7 @@
 # Sem segredos aqui: defina ADMIN_EMAIL e ADMIN_PASSWORD no ambiente (veja LOCAL.md). Em produção NÃO use este perfil.
 license:
   admin-require-2fa: false   # local: entra só com e-mail e senha, o que permite os scripts local/seed.*
+store:
+  # Chaves de TESTE do Cloudflare Turnstile (publicadas pelo próprio Cloudflare): o widget sempre passa. Só no perfil local.
+  turnstile-site-key: 1x00000000000000000000AA
+  turnstile-secret: 1x0000000000000000000000000000000AA

@@ -22,6 +22,8 @@
         <module>license-server</module>
         <module>produto-coreeconomias</module>
         <module>produto-corespawners</module>
+        <module>produto-coreminas</module>
+        <module>produto-coreplots</module>
     </modules>
 
     <properties>

@@ -1,6 +1,6 @@
 name: corePlugins
 main: br.com.coreplugins.loader.bungee.LoaderBungee
-version: ${project.version}
+version: 1.0.0
 author: CorePlugins
 description: Loader da CorePlugins. Autentica o IP:porta e carrega os produtos.
 # Plugins que seus produtos usam via softDepends. Adicione os que forem necessários.

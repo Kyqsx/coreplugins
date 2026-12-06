@@ -1,0 +1,60 @@
+# ---------------------------------------------------------------
+# coreMinas - configuracao
+# O MESMO jar roda no servidor da mina e no spawn. So muda o "modo".
+#
+# As MINAS (regiao, blocos, preco, moeda, tempo, permissao...) sao configuradas
+# por menu: /minaadmin. Aqui ficam so os ajustes do servidor (modo, banco, proxy).
+# ---------------------------------------------------------------
+
+# Mostra detalhes de erros ao falar com o coreEconomias (so para depuracao).
+debug-mode: false
+
+# Machado de selecao da regiao (pos1/pos2). Qualquer machado serve, menos o de madeira se voce
+# usa o WorldEdit (ele usa o de madeira). Ex.: GOLDEN_AXE, IRON_AXE, STONE_AXE, DIAMOND_AXE.
+machado:
+  material: GOLDEN_AXE
+
+# MINA  = servidor onde as minas existem (criar, resetar, quebrar blocos).
+# SPAWN = servidor so com o menu e o "ir" (nao cria nem guarda mina nenhuma).
+modo: MINA
+
+# Nome DESTE servidor no Velocity/BungeeCord (o mesmo do velocity.toml).
+# Outros servidores usam esse nome pra mandar jogadores pra ca.
+servidor: mina
+
+# Servidor pra onde o jogador volta ao usar /mina sair (nome no Velocity/BungeeCord).
+# Deixe vazio pra nao usar.
+saida: spawn
+
+banco:
+  # SQLITE (padrao) ou MYSQL.
+  # Spawn e mina sao servidores diferentes: pra eles compartilharem o catalogo,
+  # use MYSQL nos dois (ou SQLITE apontando os dois pro MESMO arquivo, so se
+  # estiverem na mesma maquina - veja o README).
+  tipo: SQLITE
+  prefixo: minas_
+  sqlite:
+    # Relativo a pasta do plugin, ou um caminho absoluto.
+    arquivo: database.db
+  mysql:
+    host: localhost
+    porta: 3306
+    banco: rankup
+    usuario: root
+    senha: ''
+
+catalogo:
+  # De quantos em quantos segundos publica (MINA) e le (todos) o catalogo.
+  intervalo-segundos: 5
+
+teleporte:
+  # Quanto tempo o pedido "levar fulano pra mina X" vale.
+  pedido-validade-segundos: 20
+  # Atraso (ticks) depois que o jogador entra pra ler o pedido.
+  atraso-ticks: 10
+
+reset:
+  # Resetar todas as minas prontas ao ligar o servidor (modo MINA).
+  ao-carregar: true
+  # Quantos blocos o reset coloca por tick (menor = menos lag, mais lento).
+  blocos-por-tick: 1500

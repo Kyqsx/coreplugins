@@ -1,0 +1,4 @@
+Contact: mailto:kaiquicosta2@gmail.com
+Expires: 2027-11-30T00:00:00.000Z
+Preferred-Languages: pt-BR, en
+Canonical: https://coreplugins.com.br/.well-known/security.txt

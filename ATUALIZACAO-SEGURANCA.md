@@ -1,3 +1,88 @@
+# Atualização de segurança: CAPTCHA + alerta de login + admin só de IP conhecido
+
+Fecha o que faltava de **M-03** (CAPTCHA e alerta; o rate-limit já existia) e **M-02** (rota admin previsível).
+Não muda o banco. Para publicar: `deploy-web.ps1` (refaz o front) e reiniciar o serviço.
+
+## 1. CAPTCHA (Cloudflare Turnstile) depois de falhas de login
+
+- Só aparece **depois de falhas**: na loja, a partir de 3 tentativas erradas na mesma conta (ou 6 no mesmo IP,
+  somando contas); no painel admin, 2 na conta ou 3 no IP. Quem acerta de primeira nunca vê.
+- Sem token válido a tentativa é recusada (HTTP 428) **antes** de conferir a senha e sem gastar o limite de
+  tentativas. Efeito colateral bom: um robô sem CAPTCHA não consegue acumular falhas para travar o login do dono.
+- O token vale uma vez; o site pede outro depois de cada tentativa. Se o Cloudflare não responder, falha fechado.
+- Configurar: Cloudflare → Turnstile → adicionar widget (domínio `coreplugins.com.br`). Defina no ambiente
+  `TURNSTILE_SITE_KEY` (pública) e `TURNSTILE_SECRET`. **Sem as duas, o CAPTCHA fica desligado** (o log avisa na subida).
+  No perfil `local` já vão as chaves de teste do Cloudflare (o widget sempre passa).
+- Se o Caddy mandar um `Content-Security-Policy`, libere `https://challenges.cloudflare.com` em `script-src` e `frame-src`.
+
+## 2. Alertas de login no Discord
+
+`SECURITY_WEBHOOK_URL` = webhook do Discord (use um canal **diferente** do de bugs). Sem ela, nada é enviado.
+Avisa: login da loja/cadastro bloqueado, várias falhas (5 na conta ou 10 no IP), **senha errada numa conta ADMIN**
+(já na 1ª falha), painel bloqueado, **2FA errado** (a senha foi aceita: sinal mais forte de credencial vazada),
+2FA bloqueado, acesso a `/api/admin` de IP fora da lista e **todo login de admin que deu certo**. Cada tipo tem
+cooldown por IP (10 min) para um ataque não virar centenas de mensagens. Só vão IP, e-mail mascarado
+(`j***@gmail.com`) e contagens: nunca senha nem token.
+
+## 3. `/api/admin/**` só de IP conhecido (duas camadas)
+
+- **Caddy** (`deploy/admin-guard.caddy`): edite a lista de IPs e use `import admin_guard`. Quem não está na lista
+  recebe 404. Também nega `;` no caminho (`/api;x=1/admin/...`: o Tomcat descarta o trecho e roteia, o Caddy não veria).
+- **App**: `ADMIN_ALLOWED_IPS="203.0.113.7,198.51.100.0/24"` (IPs e/ou CIDR, IPv4/IPv6). Fora da lista: 404 no
+  formato de rota inexistente, antes do login. Vazio = desligado. Lista com erro de digitação **derruba a subida**
+  de propósito (melhor que ninguém entrar, ou todo mundo, sem aviso).
+- IP residencial muda: se ficar de fora, edite a variável (e o Caddyfile) e reinicie/recarregue. Alternativa estável:
+  Tailscale (`100.64.0.0/10` já está no exemplo) acessando o app direto pelo IP da tailnet.
+- Com `TRUST_FORWARDED_FOR=true`, a porta 8080 do Spring **não pode** ficar acessível direto (qualquer um forjaria o
+  `X-Forwarded-For` e furaria a lista): deixe em `127.0.0.1`/firewall.
+- A rota continua `/api/admin/**` de propósito: esconder o nome rende pouco perto de não responder a quem não é você.
+
+## 4. Testar depois de subir
+
+```
+# CAPTCHA: 3 senhas erradas seguidas na loja e a 4ª tentativa sem token deve dar 428
+curl -s -XPOST https://SEU_DOMINIO/api/store/auth/login -H 'Content-Type: application/json' \
+     -d '{"email":"x@x.com","password":"errada"}'          # 401 (3x) e depois 428 {"code":"captcha_required"}
+# trava de IP (de um IP fora da lista): 404
+curl -s -o /dev/null -w '%{http_code}\n' https://SEU_DOMINIO/api/admin/auth/login
+# chave pública do CAPTCHA (rota pública, é a que o site usa)
+curl -s https://SEU_DOMINIO/api/store/auth/captcha
+```
+
+---
+
+# Atualização de segurança: trava de pagamento simulado em prod + assinatura/checksum do jar
+
+Fecha os achados A-02 e M-01 do pentest FINAL v3.
+
+## 1. M-01 — `payment-mode=simulated` não sobe mais em prod por acidente
+
+Antes, um deploy sem definir `PAYMENT_MODE` subia em modo simulado calado (o default do `application.yml`),
+e `/api/store/orders/{id}/simulate-pay` liberava pedidos sem pagar. Agora:
+
+- `application-prod.yml` fixa `store.payment-mode=mercadopago` e `store.require-live-gateway=true`.
+- Com `require-live-gateway=true`, o servidor **recusa subir** (o bean `PaymentGateway` lança `IllegalStateException`)
+  se o modo efetivo não for `mercadopago` — mesmo que alguém sobrescreva `PAYMENT_MODE=simulated` por variável de
+  ambiente no perfil `prod`.
+
+Nada a migrar: se seu deploy já usa `PAYMENT_MODE=mercadopago` + `MP_ACCESS_TOKEN` em produção (como o README
+sempre recomendou), o comportamento não muda. Se por engano **não** usava, o próximo deploy em prod vai falhar
+ao subir — ajuste `PAYMENT_MODE=mercadopago` e `MP_ACCESS_TOKEN` antes de atualizar.
+
+## 2. A-02 — assinatura do jar + checksum publicado sem login
+
+- Novo endpoint público (sem autenticação) `GET /api/v1/loader/checksum`: SHA-256 do `corePlugins.jar` atual,
+  **assinado** com a mesma chave RSA que o loader já embute. Antes, o hash só dava pra ver de dentro da Área do
+  Cliente (exigindo login, e confiando no mesmo servidor que se quer auditar).
+- `loader/pom.xml` ganhou um passo opcional de `jarsigner` (`jarsigner.skip=true` por padrão — build normal não
+  muda). Para assinar um release: `release/gerar-keystore.sh` (uma vez, keystore fora do repo) e depois
+  `release/empacotar.sh` a cada release. Anote o SHA-256 de cada versão em `release/CHECKSUMS.md`.
+- Veja "Verificando a integridade do corePlugins.jar" no README para o passo a passo de quem baixa o jar.
+
+Nada a migrar no banco. Opcional e recomendado: gerar o keystore de assinatura e assinar o próximo release.
+
+---
+
 # Atualização de segurança: login de admin + 2FA
 
 Copie estas pastas por cima do seu `coreplugins/` (mesmos caminhos). Depois:

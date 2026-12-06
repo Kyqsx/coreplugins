@@ -8,3 +8,6 @@ spring:
       ddl-auto: update
 license:
   require-master-key: true   # produção não sobe sem MASTER_KEY
+store:
+  payment-mode: mercadopago       # produção nunca cai no "simulated" padrão do application.yml por falta de PAYMENT_MODE
+  require-live-gateway: true     # ...e se cair (ou MP_ACCESS_TOKEN faltar), o boot falha em vez de subir simulado

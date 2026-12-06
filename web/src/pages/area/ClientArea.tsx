@@ -40,9 +40,21 @@ export function ClientArea({ path, refreshKey, name }: { path: string; refreshKe
     setReady(true);
   }, []);
   useEffect(() => { reload(); }, [reload, path, refreshKey]);
+
+  // a sidebar fica colada logo abaixo do header: guarda a altura real dele em --header-h
+  useEffect(() => {
+    const header = document.querySelector('header.top');
+    if (!header) return;
+    const set = () => document.documentElement.style.setProperty('--header-h', header.getBoundingClientRect().height + 'px');
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(header);
+    return () => { ro.disconnect(); document.documentElement.style.removeProperty('--header-h'); };
+  }, []);
   const replace = (s: ServerView) => setServers(prev => prev.map(x => (x.id === s.id ? s : x)));
 
   const active = (to: string) => (to === '/area' ? !AREA_NAV.some(n => n.to !== '/area' && n.to === path) : path === to);
+  const isHome = active('/area');
   const counts: Record<string, number> = { '/area/plugins': library.length, '/area/servidores': servers.length };
   const first = name.trim().split(/\s+/)[0] || 'jogador';
 
@@ -55,43 +67,43 @@ export function ClientArea({ path, refreshKey, name }: { path: string; refreshKe
   else page = <AreaHome library={library} servers={servers} ready={ready} onAssigned={replace} />;
 
   return (
-    <div className="stack">
-      <section className="sky sky-area" aria-label="Painel do cliente">
-        <div className="sky-art" aria-hidden="true">
-          <img className="cloud c1" src="/art/cloud.svg" alt="" />
-          <img className="cloud c3" src="/art/cloud2.svg" alt="" />
-          <img className="isle area-isle" src="/art/island-small.svg" alt="" />
+    <div className="area">
+      <aside className="area-side">
+        <div className="side-head">
+          <span className="cart-headico"><i className="fa-solid fa-gauge-high" aria-hidden="true" /></span>
+          <div><span className="kicker-sm">Painel</span><b>Minha conta</b></div>
         </div>
-        <div className="sky-copy">
-          <span className="kicker area-kicker">Área do Cliente</span>
-          <h1>Olá, <span>{first}</span></h1>
-          <div className="hero-stats">
-            <span><i className="fa-solid fa-puzzle-piece" aria-hidden="true" /> {library.length} {library.length === 1 ? 'plugin' : 'plugins'}</span>
-            <span><i className="fa-solid fa-server" aria-hidden="true" /> {servers.length} {servers.length === 1 ? 'servidor' : 'servidores'}</span>
-          </div>
-        </div>
-      </section>
+        <nav aria-label="Área do Cliente">
+          {AREA_NAV.map(n => (
+            <a key={n.to} href={'#' + n.to} className={active(n.to) ? 'on' : undefined} aria-current={active(n.to) ? 'page' : undefined}>
+              <i className={'fa-solid ' + n.icon} aria-hidden="true" /> {n.label}
+              {counts[n.to] !== undefined && counts[n.to] > 0 && <span className="nav-count">{counts[n.to]}</span>}
+            </a>
+          ))}
+        </nav>
+        <a className="btn primary block" href="#/"><i className="fa-solid fa-cart-plus" aria-hidden="true" /> Comprar plugins</a>
+      </aside>
 
-      <div className="area">
-        <aside className="area-side">
-          <div className="side-head">
-            <span className="cart-headico"><i className="fa-solid fa-gauge-high" aria-hidden="true" /></span>
-            <div><span className="kicker-sm">Painel</span><b>Minha conta</b></div>
-          </div>
-          <nav aria-label="Área do Cliente">
-            {AREA_NAV.map(n => (
-              <a key={n.to} href={'#' + n.to} className={active(n.to) ? 'on' : undefined} aria-current={active(n.to) ? 'page' : undefined}>
-                <i className={'fa-solid ' + n.icon} aria-hidden="true" /> {n.label}
-                {counts[n.to] !== undefined && counts[n.to] > 0 && <span className="nav-count">{counts[n.to]}</span>}
-              </a>
-            ))}
-          </nav>
-          <a className="btn primary block" href="#/"><i className="fa-solid fa-cart-plus" aria-hidden="true" /> Comprar plugins</a>
-        </aside>
-        <div className="area-main stack">
-          {err && <p className="notice bad" role="alert">{err}</p>}
-          {page}
-        </div>
+      <div className="area-main stack">
+        {isHome && (
+          <section className="sky sky-area" aria-label="Painel do cliente">
+            <div className="sky-art" aria-hidden="true">
+              <img className="cloud c1" src="/art/cloud.svg" alt="" />
+              <img className="cloud c3" src="/art/cloud2.svg" alt="" />
+              <img className="isle area-isle" src="/art/island-small.svg" alt="" />
+            </div>
+            <div className="sky-copy">
+              <span className="kicker area-kicker">Área do Cliente</span>
+              <h1>Olá, <span>{first}</span></h1>
+              <div className="hero-stats">
+                <span><i className="fa-solid fa-puzzle-piece" aria-hidden="true" /> {library.length} {library.length === 1 ? 'plugin' : 'plugins'}</span>
+                <span><i className="fa-solid fa-server" aria-hidden="true" /> {servers.length} {servers.length === 1 ? 'servidor' : 'servidores'}</span>
+              </div>
+            </div>
+          </section>
+        )}
+        {err && <p className="notice bad" role="alert">{err}</p>}
+        {page}
       </div>
     </div>
   );

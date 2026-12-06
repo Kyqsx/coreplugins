@@ -1,0 +1,560 @@
+# Menus do corePlots. Cada item aceita: slot, material, nome, lore e (só PLAYER_HEAD) textura.
+# textura = URL do textures.minecraft.net ou só o hash. Placeholders: veja os que já estão nos textos.
+
+menus:
+  geral:
+    itens:
+      voltar:   {material: ARROW, nome: "&cVoltar"}
+      anterior: {material: SPECTRAL_ARROW, nome: "&ePágina anterior"}
+      proximo:  {material: SPECTRAL_ARROW, nome: "&ePróxima página"}
+
+  principal:
+    titulo: "&8Terrenos"
+    linhas: 3
+    itens:
+      novo:
+        slot: 10
+        material: EMERALD
+        nome: "&aNovo terreno"
+        lore: ["&7Pega o próximo terreno livre", "&7e leva você até ele."]
+      adquirir:
+        slot: 11
+        material: GRASS_BLOCK
+        nome: "&aAdquirir este terreno"
+        lore: ["&7Fique dentro de um terreno livre", "&7e clique para adquirir."]
+      casa:
+        slot: 13
+        material: ENDER_PEARL
+        nome: "&bIr para meu terreno"
+      meus:
+        slot: 14
+        material: CHEST
+        nome: "&eMeus terrenos"
+        lore: ["&7Lista, teleporte e gerenciamento."]
+      este:
+        slot: 15
+        material: OAK_SIGN
+        nome: "&6Gerenciar este terreno"
+        lore: ["&7O terreno em que você está agora."]
+      mercado:
+        slot: 16
+        material: GOLD_INGOT
+        nome: "&6Mercado de terrenos"
+        lore: ["&7Terrenos à venda por jogadores."]
+      criar-mundo:
+        material: GRASS_BLOCK
+        nome: "&aCriar mundo de terrenos"
+        lore: ["&7O mundo ainda não existe.", "&7Clique para configurar e criar."]
+      admin:
+        slot: 22
+        material: COMMAND_BLOCK
+        nome: "&cAdministração"
+        lore: ["&7Economia e recarregamento."]
+
+  meus:
+    titulo: "&8Meus terrenos"
+    linhas: 6
+    itens:
+      terreno:
+        material: GRASS_BLOCK
+        nome: "&aTerreno &f#{n} &7({id})"
+        lore:
+          - "&7Pessoas com acesso: &f{membros}"
+          - "&7À venda: &f{venda}"
+          - ""
+          - "&eClique esquerdo: &7ir até lá"
+          - "&eClique direito: &7gerenciar"
+
+  mercado:
+    titulo: "&8Mercado de terrenos"
+    linhas: 6
+    itens:
+      terreno:
+        material: GOLD_BLOCK
+        nome: "&6Terreno &f{id}"
+        lore:
+          - "&7Dono: &f{dono}"
+          - "&7Preço: &a{preco}"
+          - ""
+          - "&eClique esquerdo: &7visitar"
+          - "&eClique direito: &7comprar"
+
+  gerenciar:
+    titulo: "&8Terreno {id}"
+    linhas: 4
+    itens:
+      info:
+        slot: 10
+        material: PAPER
+        nome: "&6Terreno {id}"
+        lore: ["&7Dono: &f{dono}", "&7À venda: &f{venda}"]
+      teleportar:
+        slot: 11
+        material: ENDER_PEARL
+        nome: "&bTeleportar"
+      casa:
+        slot: 12
+        material: RED_BED
+        nome: "&dDefinir ponto de teleporte"
+        lore: ["&7Usa a sua posição atual", "&7(precisa estar dentro do terreno)."]
+      membros:
+        slot: 13
+        material: PLAYER_HEAD
+        nome: "&aPessoas"
+        lore: ["&7Confiáveis, membros e negados."]
+      flags:
+        slot: 14
+        material: RED_BANNER
+        nome: "&eRegras do terreno"
+        lore: ["&7PvP, monstros, explosões..."]
+      bioma:
+        slot: 15
+        material: WHEAT_SEEDS
+        nome: "&2Bioma"
+      borda:
+        slot: 16
+        material: STONE_BRICK_SLAB
+        nome: "&7Borda"
+        lore: ["&7Muda o bloco de cima do muro."]
+      parede:
+        slot: 17
+        material: STONE_BRICK_WALL
+        nome: "&7Parede"
+        lore: ["&7Muda o bloco do enchimento do muro."]
+      mesclar:
+        slot: 19
+        material: STICKY_PISTON
+        nome: "&dMesclar terrenos"
+        lore: ["&7Junta este terreno a um vizinho seu.", "&7Terrenos juntos: &f{grupo}"]
+      separar:
+        slot: 21
+        material: SHEARS
+        nome: "&dSeparar terrenos"
+        lore: ["&7Desfaz todas as mesclagens deste terreno."]
+      vender:
+        slot: 20
+        material: GOLD_INGOT
+        nome: "&6Vender terreno"
+      cancelar-venda:
+        slot: 20
+        material: BARRIER
+        nome: "&cCancelar venda"
+        lore: ["&7Preço atual: &f{preco}"]
+      comprar:
+        slot: 22
+        material: EMERALD_BLOCK
+        nome: "&aComprar terreno"
+        lore: ["&7Preço: &f{preco}"]
+      limpar:
+        slot: 24
+        material: TNT
+        nome: "&cLimpar terreno"
+        lore: ["&7Apaga tudo e volta ao original."]
+      abandonar:
+        slot: 25
+        material: LAVA_BUCKET
+        nome: "&4Abandonar terreno"
+        lore: ["&7Limpa e libera o terreno."]
+
+  membros:
+    titulo: "&8Pessoas - {id}"
+    linhas: 6
+    itens:
+      jogador:
+        material: PLAYER_HEAD
+        nome: "&f{jogador}"
+        lore: ["&7Papel: {papel}", "", "&eClique para alterar"]
+      adicionar:
+        slot: 49
+        material: LIME_DYE
+        nome: "&aAdicionar jogador"
+        lore: ["&7Escolha entre os jogadores online."]
+
+  escolher:
+    titulo: "&8Escolha o jogador"
+    linhas: 6
+
+  acao-jogador:
+    titulo: "&8{jogador}"
+    linhas: 3
+    itens:
+      jogador:
+        material: PLAYER_HEAD
+        nome: "&f{jogador}"
+        lore: ["&7Papel atual: {papel}"]
+      confiar:
+        slot: 10
+        material: DIAMOND
+        nome: "&aConfiável"
+        lore: ["&7Constrói sempre, mesmo com", "&7o dono offline."]
+      membro:
+        slot: 11
+        material: IRON_INGOT
+        nome: "&eMembro"
+        lore: ["&7Constrói só com o dono online."]
+      negar:
+        slot: 12
+        material: BARRIER
+        nome: "&cNegar"
+        lore: ["&7Não pode entrar no terreno."]
+      remover:
+        slot: 14
+        material: PAPER
+        nome: "&7Remover das listas"
+      expulsar:
+        slot: 15
+        material: IRON_BOOTS
+        nome: "&6Expulsar do terreno"
+
+  flags:
+    titulo: "&8Regras - {id}"
+    linhas: 3
+    itens:
+      pvp:
+        material: DIAMOND_SWORD
+        nome: "&ePvP"
+        lore: ["&7Estado: {estado}", "", "&7Clique para alternar"]
+      monstros:
+        material: ZOMBIE_HEAD
+        nome: "&eMonstros"
+        lore: ["&7Spawn natural: {estado}", "", "&7Clique para alternar"]
+      animais:
+        material: WHEAT
+        nome: "&eAnimais"
+        lore: ["&7Spawn natural: {estado}", "", "&7Clique para alternar"]
+      explosoes:
+        material: TNT
+        nome: "&eExplosões"
+        lore: ["&7Estado: {estado}", "", "&7Clique para alternar"]
+      fogo:
+        material: FLINT_AND_STEEL
+        nome: "&eFogo"
+        lore: ["&7Propagação: {estado}", "", "&7Clique para alternar"]
+      interacao-visitantes:
+        material: OAK_DOOR
+        nome: "&eVisitantes podem usar"
+        lore: ["&7Portas, botões, baús: {estado}", "", "&7Clique para alternar"]
+      fechado:
+        material: IRON_DOOR
+        nome: "&eTerreno fechado"
+        lore: ["&7Só quem tem acesso entra: {estado}", "", "&7Clique para alternar"]
+
+  bioma:
+    titulo: "&8Bioma - {id}"
+    linhas: 4
+    opcoes:
+      PLAINS:           {material: GRASS_BLOCK, nome: "&aPlanície"}
+      FOREST:           {material: OAK_SAPLING, nome: "&2Floresta"}
+      BIRCH_FOREST:     {material: BIRCH_SAPLING, nome: "&aFloresta de bétulas"}
+      DARK_FOREST:      {material: DARK_OAK_SAPLING, nome: "&2Floresta densa"}
+      TAIGA:            {material: SPRUCE_SAPLING, nome: "&2Taiga"}
+      SNOWY_PLAINS:     {material: SNOW_BLOCK, nome: "&fPlanície nevada"}
+      DESERT:           {material: SAND, nome: "&eDeserto"}
+      SAVANNA:          {material: ACACIA_SAPLING, nome: "&6Savana"}
+      JUNGLE:           {material: JUNGLE_SAPLING, nome: "&2Selva"}
+      SWAMP:            {material: LILY_PAD, nome: "&2Pântano"}
+      CHERRY_GROVE:     {material: CHERRY_SAPLING, nome: "&dBosque de cerejeiras"}
+      MUSHROOM_FIELDS:  {material: RED_MUSHROOM, nome: "&cCogumelos"}
+      BADLANDS:         {material: TERRACOTTA, nome: "&6Badlands"}
+      MEADOW:           {material: AZURE_BLUET, nome: "&aPrado"}
+
+  borda:
+    titulo: "&8Borda - {id}"
+    linhas: 4
+    opcoes:
+      - STONE_BRICK_SLAB
+      - SANDSTONE_SLAB
+      - RED_SANDSTONE_SLAB
+      - QUARTZ_SLAB
+      - OAK_SLAB
+      - SPRUCE_SLAB
+      - BIRCH_SLAB
+      - DARK_OAK_SLAB
+      - BRICK_SLAB
+      - PRISMARINE_SLAB
+      - PURPUR_SLAB
+      - NETHER_BRICK_SLAB
+      - POLISHED_BLACKSTONE_SLAB
+      - COBBLESTONE_SLAB
+      - SMOOTH_STONE_SLAB
+    itens:
+      opcao:
+        material: STONE
+        nome: "&f{material}"
+        lore: ["&7Clique para usar como borda"]
+
+  parede:
+    titulo: "&8Parede - {id}"
+    linhas: 4
+    opcoes:
+      - STONE_BRICKS
+      - BRICKS
+      - SANDSTONE
+      - RED_SANDSTONE
+      - QUARTZ_BLOCK
+      - OAK_PLANKS
+      - SPRUCE_PLANKS
+      - BIRCH_PLANKS
+      - DARK_OAK_PLANKS
+      - PRISMARINE_BRICKS
+      - NETHER_BRICKS
+      - POLISHED_BLACKSTONE_BRICKS
+      - COBBLESTONE
+      - SMOOTH_STONE
+      - TERRACOTTA
+      - WHITE_CONCRETE
+      - BLACK_CONCRETE
+    itens:
+      opcao:
+        material: STONE
+        nome: "&f{material}"
+        lore: ["&7Clique para usar como parede"]
+      padrao:
+        slot: 35
+        material: BARRIER
+        nome: "&cVoltar ao padrão"
+        lore: ["&7Usa a parede padrão do mundo."]
+
+  mesclar:
+    titulo: "&8Mesclar - {id}"
+    linhas: 4
+    itens:
+      info:
+        material: PAPER
+        nome: "&6Mesclar terrenos"
+        lore: ["&7Terrenos juntos: &f{grupo}", "&7Preço: &f{preco}", "", "&7Escolha uma direção. Só dá para mesclar", "&7com terrenos vizinhos que são seus."]
+      disponivel:
+        material: LIME_DYE
+        nome: "&aMesclar ao {direcao}"
+        lore: ["&7Clique para juntar com o vizinho."]
+      mesclado:
+        material: SLIME_BALL
+        nome: "&eMesclado ao {direcao}"
+        lore: ["&7Clique para separar nessa direção."]
+      indisponivel:
+        material: GRAY_DYE
+        nome: "&7{direcao}"
+        lore: ["{motivo}"]
+
+  venda:
+    titulo: "&8Vender terreno {id}"
+    linhas: 3
+    itens:
+      preco:
+        material: PAPER
+        nome: "&6Preço: &f{preco}"
+        lore: ["&7Ajuste com os botões ao lado."]
+      menos:
+        material: RED_STAINED_GLASS_PANE
+        nome: "&c- {passo}"
+      mais:
+        material: LIME_STAINED_GLASS_PANE
+        nome: "&a+ {passo}"
+      confirmar:
+        slot: 22
+        material: EMERALD
+        nome: "&aColocar à venda por {preco}"
+
+  # ---- Criação do mundo: o admin ajusta todos os atributos de geração e só então confirma.
+  # Placeholders disponíveis em todos os menus criar-*: {nome} {tamanho} {largura-rua} {offx} {offz}
+  # {altura-plot} {altura-rua} {altura-muro} {gen-min} {gen-max} {b-enchimento} {b-camada} {b-piso} {b-rua}
+  # {b-muro-enchimento} {b-muro-livre} {b-muro-ocupado} {bedrock} {topo} {bioma}
+  criar-mundo:
+    titulo: "&8Criar mundo de terrenos"
+    linhas: 4
+    itens:
+      geometria:
+        slot: 10
+        material: GRASS_BLOCK
+        nome: "&aGeometria"
+        lore: ["&7Terreno: &f{tamanho}x{tamanho}", "&7Rua: &f{largura-rua} blocos", "&7Deslocamento: &fX {offx} / Z {offz}", "", "&eClique para ajustar"]
+      alturas:
+        slot: 11
+        material: LADDER
+        nome: "&aAlturas"
+        lore: ["&7Terreno: &fY {altura-plot}", "&7Rua: &fY {altura-rua}", "&7Muro: &fY {altura-muro}", "&7Geração: &fY {gen-min} a {gen-max}", "", "&eClique para ajustar"]
+      blocos:
+        slot: 12
+        material: STONE_BRICKS
+        nome: "&aBlocos"
+        lore: ["&7Enchimento: &f{b-enchimento}", "&7Camada: &f{b-camada}", "&7Piso: &f{b-piso}", "&7Rua: &f{b-rua}", "&7Muro (enchimento): &f{b-muro-enchimento}", "&7Muro (livre): &f{b-muro-livre}", "&7Muro (ocupado): &f{b-muro-ocupado}", "", "&eClique para escolher"]
+      opcoes:
+        slot: 13
+        material: BEDROCK
+        nome: "&aOpções"
+        lore: ["&7Bedrock no fundo: &f{bedrock}", "&7Bloco no topo do muro: &f{topo}", "", "&eClique para ajustar"]
+      bioma:
+        slot: 14
+        material: OAK_SAPLING
+        nome: "&aBioma do mundo"
+        lore: ["&7Atual: &f{bioma}", "", "&eClique para escolher"]
+      padroes:
+        slot: 16
+        material: BARRIER
+        nome: "&cVoltar aos padrões"
+        lore: ["&7Descarta o que você ajustou e", "&7recarrega os valores do config.yml."]
+      confirmar:
+        slot: 22
+        material: EMERALD
+        nome: "&aCriar mundo '{nome}'"
+        lore:
+          - "&7Terreno {tamanho}x{tamanho}, rua {largura-rua}."
+          - "&7Piso em Y {altura-plot}, rua em Y {altura-rua}."
+          - "&cNão dá para mudar depois que"
+          - "&cexistirem terrenos construídos."
+
+  # Mundo já criado: mesmos menus de ajuste; aqui o admin escolhe como aplicar.
+  editar-mundo:
+    titulo: "&8Editar mundo de terrenos"
+    linhas: 4
+    itens:
+      aplicar:
+        slot: 20
+        material: LIME_DYE
+        nome: "&aAplicar (só chunks novos)"
+        lore:
+          - "&7Grava os valores. O que já foi gerado"
+          - "&7fica como está; o que você explorar"
+          - "&7a partir de agora nasce com os valores novos."
+      aplicar-regenerar:
+        slot: 24
+        material: TNT
+        nome: "&cAplicar e regenerar"
+        lore:
+          - "&7Reescreve tudo que já foi gerado."
+          - "&7Terrenos com dono &anão são tocados&7."
+          - "&7Ruas e terrenos livres são refeitos."
+          - "&eDemora conforme o tamanho do mundo."
+      descartar:
+        slot: 16
+        material: BARRIER
+        nome: "&cDescartar alterações"
+        lore: ["&7Volta aos valores em uso no mundo."]
+
+  criar-geometria:
+    titulo: "&8Geometria do mundo"
+    linhas: 3
+    itens:
+      tamanho: {slot: 10, material: GRASS_BLOCK, rotulo: "Tamanho do terreno", nome: "&aTerreno: &f{valor}x{valor}", lore: ["&7Lado de cada terreno ({min} a {max}).", "&7(plot.size)", "", "&eClique e digite o valor no chat"]}
+      rua:     {slot: 12, material: SMOOTH_STONE, rotulo: "Largura da rua", nome: "&aRua: &f{valor} blocos", lore: ["&7Entre um terreno e outro ({min} a {max}).", "&7(road.width)", "", "&eClique e digite o valor no chat"]}
+      offx:    {slot: 14, material: COMPASS, rotulo: "Deslocamento X", nome: "&aDeslocamento X: &f{valor}", lore: ["&7Move a grade no eixo X ({min} a {max}).", "&7(road.offset.x)", "", "&eClique e digite o valor no chat"]}
+      offz:    {slot: 16, material: COMPASS, rotulo: "Deslocamento Z", nome: "&aDeslocamento Z: &f{valor}", lore: ["&7Move a grade no eixo Z ({min} a {max}).", "&7(road.offset.z)", "", "&eClique e digite o valor no chat"]}
+
+  criar-alturas:
+    titulo: "&8Alturas do mundo"
+    linhas: 3
+    itens:
+      plot:   {slot: 10, material: GRASS_BLOCK, rotulo: "Altura do terreno", nome: "&aTerreno: &fY {valor}", lore: ["&7Altura do piso dos terrenos ({min} a {max}).", "&7(plot.height)", "", "&eClique e digite o valor no chat"]}
+      rua:    {slot: 11, material: SMOOTH_STONE, rotulo: "Altura da rua", nome: "&aRua: &fY {valor}", lore: ["&7Altura da superfície da rua ({min} a {max}).", "&7(road.height)", "", "&eClique e digite o valor no chat"]}
+      muro:   {slot: 12, material: STONE_BRICK_WALL, rotulo: "Altura do muro", nome: "&aMuro: &fY {valor}", lore: ["&7Até onde vai o enchimento do muro;", "&7o bloco de topo fica 1 acima ({min} a {max}).", "&7(wall.height)", "", "&eClique e digite o valor no chat"]}
+      genmin: {slot: 14, material: DEEPSLATE, rotulo: "Geração mínima", nome: "&aGeração mínima: &fY {valor}", lore: ["&7Nada é gerado abaixo disto; o bedrock", "&7fica neste nível ({min} a {max}).", "&7(world.min_gen_height)", "", "&eClique e digite o valor no chat"]}
+      genmax: {slot: 15, material: LIGHT_BLUE_STAINED_GLASS, rotulo: "Geração máxima", nome: "&aGeração máxima: &fY {valor}", lore: ["&7Teto de todas as alturas ({min} a {max}).", "&7(world.max_gen_height)", "", "&eClique e digite o valor no chat"]}
+
+  criar-blocos:
+    titulo: "&8Blocos do mundo"
+    linhas: 4
+    itens:
+      enchimento:      {slot: 10, material: STONE, rotulo: "Enchimento do terreno", nome: "&aEnchimento do terreno", lore: ["&7Atual: &f{b-enchimento}", "&7Tudo abaixo do piso. (plot.filling)", "", "&eClique e digite o bloco no chat"]}
+      camada:          {slot: 11, material: DIRT, rotulo: "Camada de superfície", nome: "&aCamada de superfície", lore: ["&7Atual: &f{b-camada}", "&73 blocos sob o piso, só nos terrenos.", "", "&eClique e digite o bloco no chat"]}
+      piso:            {slot: 12, material: GRASS_BLOCK, rotulo: "Piso do terreno", nome: "&aPiso do terreno", lore: ["&7Atual: &f{b-piso}", "&7(plot.floor)", "", "&eClique e digite o bloco no chat"]}
+      rua:             {slot: 13, material: SMOOTH_STONE, rotulo: "Bloco da rua", nome: "&aBloco da rua", lore: ["&7Atual: &f{b-rua}", "&7(road.block)", "", "&eClique e digite o bloco no chat"]}
+      muro-enchimento: {slot: 14, material: STONE_BRICKS, rotulo: "Enchimento do muro", nome: "&aEnchimento do muro", lore: ["&7Atual: &f{b-muro-enchimento}", "&7(wall.filling)", "", "&eClique e digite o bloco no chat"]}
+      muro-livre:      {slot: 15, material: STONE_BRICK_SLAB, rotulo: "Muro de terreno livre", nome: "&aMuro de terreno livre", lore: ["&7Atual: &f{b-muro-livre}", "&7(wall.block)", "", "&eClique e digite o bloco no chat"]}
+      muro-ocupado:    {slot: 16, material: SANDSTONE_SLAB, rotulo: "Muro de terreno com dono", nome: "&aMuro de terreno com dono", lore: ["&7Atual: &f{b-muro-ocupado}", "&7(wall.block_claimed)", "", "&eClique e digite o bloco no chat"]}
+
+  criar-opcoes:
+    titulo: "&8Opções do mundo"
+    linhas: 3
+    itens:
+      bedrock:
+        slot: 11
+        material: BEDROCK
+        nome: "&eBedrock no fundo"
+        lore: ["&7Estado: {bedrock}", "&7Camada de bedrock no nível mínimo.", "&7(plot.bedrock)", "", "&7Clique para alternar"]
+      topo:
+        slot: 15
+        material: STONE_BRICK_SLAB
+        nome: "&eBloco no topo do muro"
+        lore: ["&7Estado: {topo}", "&7Coloca o bloco de muro livre acima", "&7do enchimento. (wall.place_top_block)", "", "&7Clique para alternar"]
+
+  criar-bioma:
+    titulo: "&8Bioma do mundo"
+    linhas: 4
+
+  confirmar:
+    linhas: 3
+    titulos:
+      regenerar: "&8Regenerar o mundo?"
+      limpar: "&8Limpar este terreno?"
+      abandonar: "&8Abandonar este terreno?"
+      comprar: "&8Comprar este terreno?"
+    itens:
+      sim:
+        slot: 11
+        material: LIME_CONCRETE
+        nome: "&aConfirmar"
+        lore: ["&7{acao}", "&cEsta ação não pode ser desfeita."]
+      nao:
+        slot: 15
+        material: RED_CONCRETE
+        nome: "&cCancelar"
+
+  admin:
+    titulo: "&8Administração - economia"
+    linhas: 5
+    itens:
+      fonte:
+        material: BOOK
+        nome: "&6Economia detectada: &f{fonte}"
+        lore: ["&7Moeda em uso: &f{moeda}", "", "&7Clique numa moeda abaixo para trocar."]
+      moeda:
+        material: SUNFLOWER
+        nome: "&e{moeda}"
+        lore: ["&7Em uso: {selecionada}", "", "&7Clique para usar esta moeda"]
+      criar-mundo:
+        slot: 28
+        material: GRASS_BLOCK
+        nome: "&aCriar mundo de terrenos"
+        lore: ["&7O mundo ainda não existe."]
+      debug:
+        slot: 30
+        material: SPYGLASS
+        nome: "&bDiagnóstico do coreEconomias"
+        lore: ["&7Lista no console o que o produto expõe."]
+      editar-mundo:
+        slot: 28
+        material: COMPARATOR
+        nome: "&eEditar mundo de terrenos"
+        lore: ["&7Altere os atributos de geração e", "&7aplique só nos chunks novos ou", "&7regenerando o que já existe."]
+      recurso-mesclar:
+        slot: 36
+        material: STICKY_PISTON
+        nome: "&dMesclar terrenos: {estado}"
+        lore: ["&7Liga/desliga o recurso para todos.", "", "&eClique para alternar"]
+      recurso-borda:
+        slot: 37
+        material: STONE_BRICK_SLAB
+        nome: "&7Alterar borda: {estado}"
+        lore: ["&7Liga/desliga o recurso para todos.", "", "&eClique para alternar"]
+      recurso-parede:
+        slot: 38
+        material: STONE_BRICK_WALL
+        nome: "&7Alterar parede: {estado}"
+        lore: ["&7Liga/desliga o recurso para todos.", "", "&eClique para alternar"]
+      mundo-info:
+        slot: 34
+        material: MAP
+        nome: "&6Mundo de terrenos"
+        lore:
+          - "&7Terreno {tamanho}x{tamanho}, rua {largura-rua}, deslocamento {offx}/{offz}"
+          - "&7Alturas: piso {altura-plot}, rua {altura-rua}, muro {altura-muro}"
+          - "&7Geração: Y {gen-min} a {gen-max}"
+          - "&7Enchimento: {b-enchimento} | Camada: {b-camada}"
+          - "&7Piso: {b-piso} | Rua: {b-rua}"
+          - "&7Muro: {b-muro-enchimento} / {b-muro-livre} / {b-muro-ocupado}"
+          - "&7Bedrock: {bedrock} | Topo do muro: {topo}"
+          - "&7Bioma: {bioma}"
+      recarregar:
+        slot: 32
+        material: REPEATING_COMMAND_BLOCK
+        nome: "&aRecarregar configuração"

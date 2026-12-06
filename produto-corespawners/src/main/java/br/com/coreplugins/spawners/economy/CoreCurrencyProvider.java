@@ -2,76 +2,67 @@ package br.com.coreplugins.spawners.economy;
 
 import org.bukkit.OfflinePlayer;
 
-/** Uma moeda do coreEconomias, acessada pelo id (a cada chamada, para acompanhar recargas do coreEconomias). */
 public final class CoreCurrencyProvider implements EconomyProvider {
+   private final CoreEconomiasLink link;
+   private final String id;
 
-    private final CoreEconomiasLink link;
-    private final String id;
+   public CoreCurrencyProvider(CoreEconomiasLink link, String id) {
+      this.link = link;
+      this.id = id;
+   }
 
-    public CoreCurrencyProvider(CoreEconomiasLink link, String id) {
-        this.link = link;
-        this.id = id;
-    }
+   public String id() {
+      return this.id;
+   }
 
-    @Override
-    public String id() {
-        return id;
-    }
+   public String source() {
+      return "coreEconomias";
+   }
 
-    @Override
-    public String source() {
-        return CoreEconomiasLink.PRODUCT_NAME;
-    }
+   public String currencyName() {
+      Object c = this.link.currency(this.id);
+      if (c == null) {
+         return this.id;
+      } else {
+         String plural = this.link.plural(c);
+         return plural.isEmpty() ? this.id : plural;
+      }
+   }
 
-    @Override
-    public String currencyName() {
-        Object c = link.currency(id);
-        if (c == null) {
-            return id;
-        }
-        String plural = link.plural(c);
-        return plural.isEmpty() ? id : plural;
-    }
+   public boolean isAvailable() {
+      return this.link.ready() && this.link.currency(this.id) != null;
+   }
 
-    @Override
-    public boolean isAvailable() {
-        return link.ready() && link.currency(id) != null;
-    }
+   public boolean threadSafe() {
+      return true;
+   }
 
-    /** O serviço de economia do coreEconomias usa travas próprias e filas: pode ser chamado de qualquer thread. */
-    @Override
-    public boolean threadSafe() {
-        return true;
-    }
+   public double balance(OfflinePlayer player) {
+      Object c = this.link.currency(this.id);
+      return c == null ? (double)0.0F : this.link.get(player.getUniqueId(), c);
+   }
 
-    @Override
-    public double balance(OfflinePlayer player) {
-        Object c = link.currency(id);
-        return c == null ? 0D : link.get(player.getUniqueId(), c);
-    }
+   public EconomyProvider.Result withdraw(OfflinePlayer player, double amount) {
+      Object c = this.link.currency(this.id);
+      if (c == null) {
+         return EconomyProvider.Result.ERROR;
+      } else {
+         String r = this.link.tryRemove(player.getUniqueId(), c, amount);
+         if ("OK".equals(r)) {
+            return EconomyProvider.Result.OK;
+         } else {
+            return "INSUFFICIENT".equals(r) ? EconomyProvider.Result.INSUFFICIENT : EconomyProvider.Result.ERROR;
+         }
+      }
+   }
 
-    @Override
-    public Result withdraw(OfflinePlayer player, double amount) {
-        Object c = link.currency(id);
-        if (c == null) {
-            return Result.ERROR;
-        }
-        String r = link.tryRemove(player.getUniqueId(), c, amount);
-        if ("OK".equals(r)) {
-            return Result.OK;
-        }
-        return "INSUFFICIENT".equals(r) ? Result.INSUFFICIENT : Result.ERROR;
-    }
+   public boolean deposit(OfflinePlayer player, double amount) {
+      Object c = this.link.currency(this.id);
+      return c != null && this.link.add(player.getUniqueId(), c, amount);
+   }
 
-    @Override
-    public boolean deposit(OfflinePlayer player, double amount) {
-        Object c = link.currency(id);
-        return c != null && link.add(player.getUniqueId(), c, amount);
-    }
-
-    @Override
-    public String format(double amount) {
-        Object c = link.currency(id);
-        return c == null ? String.valueOf(amount) : link.format(c, amount);
-    }
+   public String format(double amount) {
+      Object c = this.link.currency(this.id);
+      return c == null ? String.valueOf(amount) : this.link.format(c, amount);
+   }
 }

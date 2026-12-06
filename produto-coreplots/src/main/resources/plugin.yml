@@ -1,0 +1,139 @@
+name: corePlots
+main: br.com.coreplugins.plots.CorePlots
+version: ${project.version}
+api-version: "1.20"
+authors: [CorePlugins]
+description: Terrenos para Rankup com mundo infinito, menus e economia automática
+softdepend: [Vault]
+commands:
+  plot:
+    description: Terrenos (abre o menu)
+    usage: /plot
+    aliases: [plots, terreno, terrenos, coreplots, cplots]
+    permission: coreplots.use
+permissions:
+  coreplots.use:
+    description: Usar /plot e os menus
+    default: true
+  coreplots.claim:
+    description: Adquirir terrenos (/plot adquirir e /plot auto)
+    default: true
+  coreplots.casa:
+    description: Ir para o próprio terreno (/plot casa)
+    default: true
+  coreplots.definircasa:
+    description: Definir o ponto de teleporte do terreno
+    default: true
+  coreplots.visitar:
+    description: Visitar terrenos de outros jogadores
+    default: true
+  coreplots.info:
+    description: Ver as informações do terreno (/plot info)
+    default: true
+  coreplots.pessoas:
+    description: Confiar, adicionar, negar, remover e expulsar jogadores do terreno
+    default: true
+  coreplots.flags:
+    description: Alterar as regras (flags) do terreno
+    default: true
+  coreplots.bioma:
+    description: Alterar o bioma do terreno
+    default: true
+  coreplots.borda:
+    description: Alterar a borda (bloco de cima do muro)
+    default: true
+  coreplots.parede:
+    description: Alterar a parede (enchimento do muro)
+    default: true
+  coreplots.mesclar:
+    description: Mesclar terrenos vizinhos
+    default: true
+  coreplots.separar:
+    description: Separar terrenos mesclados
+    default: true
+  coreplots.limpar:
+    description: Limpar o próprio terreno
+    default: true
+  coreplots.abandonar:
+    description: Abandonar o próprio terreno
+    default: true
+  coreplots.vender:
+    description: Colocar o terreno à venda e cancelar a venda
+    default: true
+  coreplots.mercado:
+    description: Ver o mercado e comprar terrenos à venda
+    default: true
+  coreplots.gerenciar:
+    description: "Atalho para todas as permissões de gerenciar o próprio terreno (pessoas, flags, bioma, borda, parede, mesclar, separar, limpar, abandonar, vender, definircasa)"
+    default: true
+    children:
+      coreplots.pessoas: true
+      coreplots.flags: true
+      coreplots.bioma: true
+      coreplots.borda: true
+      coreplots.parede: true
+      coreplots.mesclar: true
+      coreplots.separar: true
+      coreplots.limpar: true
+      coreplots.abandonar: true
+      coreplots.vender: true
+      coreplots.definircasa: true
+  coreplots.gratis:
+    description: Não paga pelos terrenos
+    default: false
+  coreplots.limite.ilimitado:
+    description: Sem limite de terrenos
+    default: false
+  coreplots.admin:
+    description: Menu de administração e todos os comandos /plot admin
+    default: op
+    children:
+      coreplots.admin.reload: true
+      coreplots.admin.economia: true
+      coreplots.admin.criarmundo: true
+      coreplots.admin.definirdono: true
+      coreplots.admin.remover: true
+      coreplots.admin.ir: true
+      coreplots.admin.recursos: true
+      coreplots.admin.permissoes: true
+  coreplots.admin.reload:
+    description: /plot admin reload e botão de recarregar
+    default: op
+  coreplots.admin.economia:
+    description: /plot admin economia (trocar moeda, diagnóstico)
+    default: op
+  coreplots.admin.criarmundo:
+    description: Criar/editar o mundo de terrenos
+    default: op
+  coreplots.admin.definirdono:
+    description: /plot admin definirdono
+    default: op
+  coreplots.admin.remover:
+    description: /plot admin remover
+    default: op
+  coreplots.admin.ir:
+    description: /plot admin ir
+    default: op
+  coreplots.admin.recursos:
+    description: Ligar/desligar mesclar, borda e parede no menu
+    default: op
+  coreplots.admin.permissoes:
+    description: /plot admin permissoes (lista as permissões e se você as tem)
+    default: op
+  coreplots.admin.bypass:
+    description: Construir e entrar em qualquer terreno
+    default: op
+  coreplots.*:
+    default: op
+    children:
+      coreplots.use: true
+      coreplots.claim: true
+      coreplots.casa: true
+      coreplots.visitar: true
+      coreplots.info: true
+      coreplots.gerenciar: true
+      coreplots.mercado: true
+      coreplots.gratis: true
+      coreplots.limite.ilimitado: true
+      coreplots.admin: true
+      coreplots.admin.bypass: true

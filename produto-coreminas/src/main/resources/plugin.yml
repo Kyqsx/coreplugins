@@ -1,0 +1,28 @@
+name: coreMinas
+main: br.com.coreplugins.minas.MinasProduct
+version: ${project.version}
+api-version: "1.13"
+authors: [CorePlugins]
+description: Minas com reset automático, configuração por menu, machado de seleção e envio de jogadores entre servidores. Detecta o coreEconomias sozinho.
+softdepend: [Vault, PlayerPoints]
+commands:
+  mina:
+    description: Abre o menu de minas ou leva você até uma mina
+    usage: /mina [ir <mina> | sair | lista]
+    aliases: [minas, minerar]
+    permission: coreminas.use
+  minaadmin:
+    description: Configuração das minas por menu
+    usage: /minaadmin [mina | pos1 [mina] | pos2 [mina] | picareta [jogador] | economias | reload]
+    aliases: [minadmin, coreminas]
+    permission: coreminas.admin
+permissions:
+  coreminas.admin:
+    description: Configurar as minas (menu, machado, blocos, moeda) e recarregar o plugin
+    default: op
+  coreminas.use:
+    description: Abrir o menu de minas e ir até elas
+    default: true
+  coreminas.bypass:
+    description: Entrar em mina em manutenção e construir dentro da região (em criativo)
+    default: op

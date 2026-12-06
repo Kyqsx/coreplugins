@@ -64,6 +64,10 @@ drops:
   no-permission: '&cVocê não tem permissão para isto. &7({permission})'
   collected: '&aVocê coletou &f{amount}x {drop}&a.'
   inventory-full: '&cSeu inventário está cheio.'
+  deposited: '&aVocê guardou &f{amount}x {drop}&a no gerador.'
+  deposit-wrong: '&cEste drop não pertence a este gerador (ou foi removido da configuração).'
+  deposit-full: '&cO armazenamento deste drop está cheio.'
+  deposit-disabled: '&cNão é possível guardar este drop.'
   autosell: '&a+{value} &7(venda automática: {summary})'
 
 upgrade:

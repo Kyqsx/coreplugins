@@ -1,6 +1,16 @@
 # Menus do coreSpawners.
-# material aceita: nome do material (nomes novos e antigos funcionam, ex.: GUNPOWDER ou SULPHUR),
-#   'NOME:dado' (versões antigas), 'head:<jogador>' (cabeça de jogador) ou 'texture:<hash>' (cabeça com textura).
+#
+# material aceita:
+#   - nome do material (nomes novos e antigos funcionam, ex.: GUNPOWDER ou SULPHUR);
+#   - 'NOME:dado' (versões antigas);
+#   - 'head:<jogador>'  -> cabeça de jogador;
+#   - cabeça personalizada (textura), de qualquer um destes jeitos:
+#       'texture:http://textures.minecraft.net/texture/<hash>'   (URL, o mais comum)
+#       'texture:<hash>'                                          (só o hash da URL)
+#       'texture:<base64>'                                        (valor base64 do minecraft-heads)
+#     (também vale 'head:<url>' ou colar a URL direto, sem prefixo). Só texturas do textures.minecraft.net.
+#     Se a textura for inválida ou a versão não suportar, aparece a cabeça padrão.
+#
 # Placeholders gerais: {type} {owner} {stack} {mobs} {status} {public} {hologram} {autosell}
 #   {drops_total} {drops_per_mob} {interval} {friends} {id}
 
@@ -8,101 +18,108 @@ main:
   title: '&8{type}'
   size: 36
   info:
-    slot: 4
+    slot: 10
     material: SPAWNER
-    name: '&e{type}'
+    name: '&e&l{type}'
     lore:
+      - '&8Informações do gerador'
       - ''
-      - ' &7Dono: &f{owner}'
-      - ' &7Stack: &f{stack}'
-      - ' &7Status: {status}'
-      - ' &7Ovo: {egg}'
-      - ' &7Mobs gerados: &f{mobs}'
-      - ' &7Drops armazenados: &f{drops_total}'
+      - ' &8• &7Dono: &f{owner}'
+      - ' &8• &7Stack: &f{stack}'
+      - ' &8• &7Status: {status}'
+      - ' &8• &7Ovo: {egg}'
       - ''
-      - ' &7Drops por mob: &b{drops_per_mob}'
-      - ' &7Tempo de geração: &b{interval}s'
+      - ' &8• &7Mobs gerados: &f{mobs}'
+      - ' &8• &7Drops armazenados: &f{drops_total}'
+      - ''
+      - ' &8• &7Drops por mob: &b{drops_per_mob}'
+      - ' &8• &7Tempo de geração: &b{interval}s'
       - ''
   drops:
-    slot: 10
+    slot: 13
     material: CHEST
-    name: '&aDrops'
+    name: '&a&lDrops'
     lore:
       - '&7Veja, venda ou colete os drops'
       - '&7armazenados neste gerador.'
       - ''
-      - ' &7Armazenados: &f{drops_total}'
+      - ' &8• &7Armazenados: &f{drops_total}'
       - ''
-      - '&eClique para abrir.'
+      - '&e» Clique para abrir.'
   upgrades:
-    slot: 12
+    slot: 14
     material: ANVIL
-    name: '&aUpgrades'
+    name: '&a&lUpgrades'
     lore:
       - '&7Melhore a quantidade de drops'
       - '&7e a velocidade de geração.'
       - ''
-      - '&eClique para abrir.'
+      - '&e» Clique para abrir.'
   boosters:
-    slot: 14
+    slot: 15
     material: EXPERIENCE_BOTTLE
-    name: '&aBoosters'
+    name: '&d&lBoosters'
     lore:
       - '&7Veja os boosters ativos.'
       - '&7Para ativar um, clique neste gerador'
       - '&7com o item do booster na mão.'
       - ''
-      - '&eClique para ver.'
+      - '&e» Clique para ver.'
   friends:
     slot: 16
-    material: PLAYER_HEAD
-    name: '&aAmigos'
+    # Cabeça personalizada (URL da textura). Troque pela URL de outra cabeça se quiser.
+    material: 'texture:http://textures.minecraft.net/texture/2697feadbb30fccea4324c8d798acf3dd213650a5b8d66024c730aa2d9939556'
+    name: '&b&lAmigos'
     lore:
       - '&7Quem pode usar este gerador.'
       - ''
-      - ' &7Amigos: &f{friends}'
+      - ' &8• &7Amigos: &f{friends}'
       - ''
-      - '&eClique para gerenciar.'
+      - '&e» Clique para gerenciar.'
   status:
-    slot: 20
+    slot: 12
     material: LEVER
-    name: '&aLigar / desligar'
+    name: '&6&lLigar / desligar'
     lore:
-      - '&7Status: {status}'
+      - '&7Pausa ou retoma a geração de mobs.'
       - ''
-      - '&eClique para alternar.'
+      - ' &8• &7Status: {status}'
+      - ''
+      - '&e» Clique para alternar.'
   public:
-    slot: 22
+    slot: 24
     material: ENDER_EYE
-    name: '&aGerador público'
+    name: '&5&lGerador público'
     lore:
       - '&7Qualquer jogador pode matar os mobs.'
       - ''
-      - ' &7Público: {public}'
+      - ' &8• &7Público: {public}'
       - ''
-      - '&eClique para alternar.'
+      - '&e» Clique para alternar.'
   hologram:
-    slot: 24
+    slot: 25
     material: NAME_TAG
-    name: '&aHolograma'
+    name: '&f&lHolograma'
     lore:
-      - '&7Holograma: {hologram}'
+      - '&7Mostra as informações sobre o gerador.'
       - ''
-      - '&eClique para alternar.'
+      - ' &8• &7Holograma: {hologram}'
+      - ''
+      - '&e» Clique para alternar.'
   autosell:
-    slot: 31
+    slot: 23
     material: GOLD_INGOT
-    name: '&aVenda automática'
+    name: '&6&lVenda automática'
     lore:
       - '&7Vende os drops na hora em que'
       - '&7os mobs morrem.'
       - ''
-      - ' &7Status: {autosell}'
+      - ' &8• &7Status: {autosell}'
       - ''
-      - '&eClique para alternar.'
+      - '&e» Clique para alternar.'
 
 drops:
-  title: '&8Drops - {type}'
+  title: '&8Drops &7» &8{type}'
   size: 54
   slots: [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34]
   back-slot: 49
@@ -112,26 +129,29 @@ drops:
     name: '{drop}'
     lore:
       - ''
-      - ' &7Armazenados: &f{stored}'
-      - ' &7Valor por unidade: &a{unit_value}'
-      - ' &7Valor total: &a{total_value}'
+      - ' &8• &7Armazenados: &f{stored}'
+      - ' &8• &7Valor por unidade: &a{unit_value}'
+      - ' &8• &7Valor total: &a{total_value}'
       - ''
-      - '&eEsquerdo &7para vender.'
-      - '&eDireito &7para coletar em itens.'
+      - '&e» Esquerdo &7para vender.'
+      - '&e» Direito &7para coletar em itens.'
+      - ''
+      - '&8Para guardar de volta, clique no item'
+      - '&8no seu inventário (shift = todos).'
   sell-all:
     material: EMERALD
-    name: '&aVender tudo'
+    name: '&a&lVender tudo'
     lore:
       - '&7Vende todos os drops armazenados.'
       - ''
-      - '&eClique para vender.'
+      - '&e» Clique para vender.'
   back:
     material: ARROW
-    name: '&cVoltar'
+    name: '&c&lVoltar'
     lore: ['&7Voltar ao menu do gerador.']
 
 upgrades:
-  title: '&8Upgrades - {type}'
+  title: '&8Upgrades &7» &8{type}'
   size: 27
   drops-slot: 11
   speed-slot: 15
@@ -139,49 +159,55 @@ upgrades:
   # Placeholders extras: {level} {max} {value} {next} {price}
   drops:
     material: EYE_OF_ENDER
-    name: '&aUpgrade de Drops'
+    name: '&a&lUpgrade de Drops'
     lore:
       - '&7Cada mob passa a gerar mais drops.'
       - ''
-      - ' &7Nível: &f{level}/{max}'
-      - ' &7Drops por mob: &b{value} &8-> &b{next}'
-      - ' &7Preço: &6{price}'
+      - ' &8• &7Nível: &f{level}&8/&f{max}'
+      - ' &8• &7Drops por mob: &b{value} &8» &b{next}'
+      - ' &8• &7Preço: &6{price}'
       - ''
-      - '&eClique para comprar.'
+      - '&e» Clique para comprar.'
   drops-max:
     material: EYE_OF_ENDER
-    name: '&aUpgrade de Drops'
+    name: '&a&lUpgrade de Drops'
+    glow: true
     lore:
-      - ' &7Nível: &f{level}/{max}'
-      - ' &7Drops por mob: &b{value}'
+      - '&7Cada mob passa a gerar mais drops.'
       - ''
-      - '&cNível máximo.'
+      - ' &8• &7Nível: &f{level}&8/&f{max}'
+      - ' &8• &7Drops por mob: &b{value}'
+      - ''
+      - '&c✖ Nível máximo.'
   speed:
     material: EXPERIENCE_BOTTLE
-    name: '&aUpgrade de Velocidade'
+    name: '&b&lUpgrade de Velocidade'
     lore:
       - '&7Os mobs são gerados mais rápido.'
       - ''
-      - ' &7Nível: &f{level}/{max}'
-      - ' &7Tempo de geração: &b{value}s &8-> &b{next}s'
-      - ' &7Preço: &6{price}'
+      - ' &8• &7Nível: &f{level}&8/&f{max}'
+      - ' &8• &7Tempo de geração: &b{value}s &8» &b{next}s'
+      - ' &8• &7Preço: &6{price}'
       - ''
-      - '&eClique para comprar.'
+      - '&e» Clique para comprar.'
   speed-max:
     material: EXPERIENCE_BOTTLE
-    name: '&aUpgrade de Velocidade'
+    name: '&b&lUpgrade de Velocidade'
+    glow: true
     lore:
-      - ' &7Nível: &f{level}/{max}'
-      - ' &7Tempo de geração: &b{value}s'
+      - '&7Os mobs são gerados mais rápido.'
       - ''
-      - '&cNível máximo.'
+      - ' &8• &7Nível: &f{level}&8/&f{max}'
+      - ' &8• &7Tempo de geração: &b{value}s'
+      - ''
+      - '&c✖ Nível máximo.'
   back:
     material: ARROW
-    name: '&cVoltar'
+    name: '&c&lVoltar'
     lore: ['&7Voltar ao menu do gerador.']
 
 friends:
-  title: '&8Amigos - {type}'
+  title: '&8Amigos &7» &8{type}'
   size: 54
   slots: [10, 11, 12, 13, 14, 15, 16, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 32, 33, 34]
   previous-slot: 45
@@ -191,63 +217,65 @@ friends:
   # Placeholder extra: {friend}
   friend:
     material: 'head:{friend}'
-    name: '&a{friend}'
+    name: '&a&l{friend}'
     lore:
       - ''
-      - '&eBotão direito &7para remover.'
+      - '&e» Botão direito &7para remover.'
   add:
     material: PAPER
-    name: '&aAdicionar amigo'
-    lore: ['&7Clique e digite o nome no chat.']
+    name: '&a&lAdicionar amigo'
+    lore:
+      - '&7Clique e digite o nome no chat.'
+      - '&7Digite &fcancelar &7para desistir.'
   previous:
     material: ARROW
-    name: '&cAnterior'
+    name: '&e« Anterior'
     lore: []
   next:
     material: ARROW
-    name: '&aPróxima'
+    name: '&ePróxima »'
     lore: []
   back:
     material: ARROW
-    name: '&cVoltar'
+    name: '&c&lVoltar'
     lore: ['&7Voltar ao menu do gerador.']
 
 boosters:
-  title: '&8Boosters - {type}'
+  title: '&8Boosters &7» &8{type}'
   size: 27
   back-slot: 22
   # Placeholders extras: {state} {booster} {multiplier} {time}
   drops:
     slot: 11
     material: EXPERIENCE_BOTTLE
-    name: '&6Booster de Drops'
+    name: '&6&lBooster de Drops'
     lore:
       - ''
-      - ' &7Estado: {state}'
-      - ' &7Booster: {booster}'
-      - ' &7Multiplicador: &fx{multiplier}'
-      - ' &7Tempo restante: &f{time}'
+      - ' &8• &7Estado: {state}'
+      - ' &8• &7Booster: {booster}'
+      - ' &8• &7Multiplicador: &fx{multiplier}'
+      - ' &8• &7Tempo restante: &f{time}'
   speed:
     slot: 13
     material: SUGAR
-    name: '&bBooster de Velocidade'
+    name: '&b&lBooster de Velocidade'
     lore:
       - ''
-      - ' &7Estado: {state}'
-      - ' &7Booster: {booster}'
-      - ' &7Multiplicador: &fx{multiplier}'
-      - ' &7Tempo restante: &f{time}'
+      - ' &8• &7Estado: {state}'
+      - ' &8• &7Booster: {booster}'
+      - ' &8• &7Multiplicador: &fx{multiplier}'
+      - ' &8• &7Tempo restante: &f{time}'
   sell:
     slot: 15
     material: GOLD_NUGGET
-    name: '&aBooster de Venda'
+    name: '&a&lBooster de Venda'
     lore:
       - ''
-      - ' &7Estado: {state}'
-      - ' &7Booster: {booster}'
-      - ' &7Multiplicador: &fx{multiplier}'
-      - ' &7Tempo restante: &f{time}'
+      - ' &8• &7Estado: {state}'
+      - ' &8• &7Booster: {booster}'
+      - ' &8• &7Multiplicador: &fx{multiplier}'
+      - ' &8• &7Tempo restante: &f{time}'
   back:
     material: ARROW
-    name: '&cVoltar'
+    name: '&c&lVoltar'
     lore: ['&7Voltar ao menu do gerador.']

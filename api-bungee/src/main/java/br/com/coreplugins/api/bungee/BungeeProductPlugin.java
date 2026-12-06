@@ -1,15 +1,5 @@
 package br.com.coreplugins.api.bungee;
 
-import net.md_5.bungee.api.ProxyServer;
-import net.md_5.bungee.api.plugin.Command;
-import net.md_5.bungee.api.plugin.Listener;
-import net.md_5.bungee.api.plugin.Plugin;
-import net.md_5.bungee.api.plugin.PluginDescription;
-import net.md_5.bungee.api.scheduler.ScheduledTask;
-import net.md_5.bungee.config.Configuration;
-import net.md_5.bungee.config.ConfigurationProvider;
-import net.md_5.bungee.config.YamlConfiguration;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -24,295 +14,280 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import net.md_5.bungee.api.ProxyServer;
+import net.md_5.bungee.api.plugin.Command;
+import net.md_5.bungee.api.plugin.Listener;
+import net.md_5.bungee.api.plugin.Plugin;
+import net.md_5.bungee.api.plugin.PluginDescription;
+import net.md_5.bungee.api.scheduler.ScheduledTask;
+import net.md_5.bungee.config.Configuration;
+import net.md_5.bungee.config.ConfigurationProvider;
+import net.md_5.bungee.config.YamlConfiguration;
 
-/**
- * Classe principal de todo produto para <b>BungeeCord</b> (e forks, como o Waterfall). Substitui o {@code Plugin}.
- *
- * <p>O plugin registrado no proxy é o <b>loader</b> ({@link #getLoader()}). A classe principal do produto <b>não</b>
- * é um {@code Plugin}: sempre que a API do BungeeCord pedir um {@code Plugin} (comandos, listeners, scheduler), use os
- * métodos desta classe, que registram com o loader como dono e guardam a referência para desfazer tudo se a
- * licença for revogada em tempo de execução.</p>
- *
- * <p>O jar do produto precisa de um {@code bungee.yml} na raiz ({@code name}, {@code main}, {@code version},
- * {@code author}, {@code depends}, {@code softDepends}).</p>
- */
 public abstract class BungeeProductPlugin {
+   private static final Map<Class<?>, BungeeProductPlugin> INSTANCES = new ConcurrentHashMap<>();
+   private Plugin loader;
+   private PluginDescription description;
+   private File dataFolder;
+   private Logger logger;
+   private final List<Command> commands = new CopyOnWriteArrayList<>();
+   private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+   private final List<ScheduledTask> tasks = new CopyOnWriteArrayList<>();
+   private File configFile;
+   private Configuration config;
+   private volatile boolean enabled;
 
-    private static final Map<Class<?>, BungeeProductPlugin> INSTANCES = new ConcurrentHashMap<Class<?>, BungeeProductPlugin>();
+   public void onLoad() {
+   }
 
-    private Plugin loader;
-    private PluginDescription description;
-    private File dataFolder;
-    private Logger logger;
+   public void onEnable() {
+   }
 
-    private final List<Command> commands = new CopyOnWriteArrayList<Command>();
-    private final List<Listener> listeners = new CopyOnWriteArrayList<Listener>();
-    private final List<ScheduledTask> tasks = new CopyOnWriteArrayList<ScheduledTask>();
+   public void onDisable() {
+   }
 
-    private File configFile;
-    private Configuration config;
-    private volatile boolean enabled;
+   public final void attach(Plugin loader, PluginDescription description, File dataFolder) {
+      if (this.loader != null) {
+         throw new IllegalStateException("Produto jÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ anexado ao loader");
+      } else {
+         this.loader = loader;
+         this.description = description;
+         this.dataFolder = dataFolder;
+         this.logger = new ProductLogger(description.getName(), loader.getLogger());
+         INSTANCES.put(this.getClass(), this);
+      }
+   }
 
-    // ------------------------------------------------------------------ ciclo de vida
+   public final void markEnabled(boolean enabled) {
+      this.enabled = enabled;
+   }
 
-    public void onLoad() {
-    }
+   public final void releaseResources() {
+      ProxyServer proxy = ProxyServer.getInstance();
 
-    public void onEnable() {
-    }
+      for(ScheduledTask t : new ArrayList<ScheduledTask>(this.tasks)) {
+         t.cancel();
+      }
 
-    public void onDisable() {
-    }
+      this.tasks.clear();
 
-    // ------------------------------------------------------------------ uso interno do loader
+      for(Command c : this.commands) {
+         proxy.getPluginManager().unregisterCommand(c);
+      }
 
-    /** INTERNO: chamado pelo loader antes de {@link #onLoad()}. Não chame no produto. */
-    public final void attach(Plugin loader, PluginDescription description, File dataFolder) {
-        if (this.loader != null) {
-            throw new IllegalStateException("Produto já anexado ao loader");
-        }
-        this.loader = loader;
-        this.description = description;
-        this.dataFolder = dataFolder;
-        this.logger = new ProductLogger(description.getName(), loader.getLogger());
-        INSTANCES.put(getClass(), this);
-    }
+      this.commands.clear();
 
-    /** INTERNO: marca o estado habilitado. */
-    public final void markEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
+      for(Listener l : this.listeners) {
+         proxy.getPluginManager().unregisterListener(l);
+      }
 
-    /**
-     * INTERNO: remove comandos, listeners e tasks registrados por este produto e solta a instância estática.
-     * Chamado pelo loader depois de {@link #onDisable()}.
-     */
-    public final void releaseResources() {
-        ProxyServer proxy = ProxyServer.getInstance();
-        for (ScheduledTask t : new ArrayList<ScheduledTask>(tasks)) {
-            t.cancel();
-        }
-        tasks.clear();
-        for (Command c : commands) {
-            proxy.getPluginManager().unregisterCommand(c);
-        }
-        commands.clear();
-        for (Listener l : listeners) {
-            proxy.getPluginManager().unregisterListener(l);
-        }
-        listeners.clear();
-        INSTANCES.remove(getClass());
-    }
+      this.listeners.clear();
+      INSTANCES.remove(this.getClass());
+   }
 
-    // ------------------------------------------------------------------ API parecida com Plugin
+   public final Plugin getLoader() {
+      return this.loader;
+   }
 
-    /** O {@code Plugin} real (o loader). */
-    public final Plugin getLoader() {
-        return loader;
-    }
+   public final ProxyServer getProxy() {
+      return ProxyServer.getInstance();
+   }
 
-    public final ProxyServer getProxy() {
-        return ProxyServer.getInstance();
-    }
+   public final File getDataFolder() {
+      return this.dataFolder;
+   }
 
-    public final File getDataFolder() {
-        return dataFolder;
-    }
+   public final Logger getLogger() {
+      return this.logger;
+   }
 
-    public final Logger getLogger() {
-        return logger;
-    }
+   public final PluginDescription getDescription() {
+      return this.description;
+   }
 
-    public final PluginDescription getDescription() {
-        return description;
-    }
+   public final String getName() {
+      return this.description.getName();
+   }
 
-    public final String getName() {
-        return description.getName();
-    }
+   public final String getVersion() {
+      return this.description.getVersion();
+   }
 
-    public final String getVersion() {
-        return description.getVersion();
-    }
+   public final boolean isEnabled() {
+      return this.enabled;
+   }
 
-    public final boolean isEnabled() {
-        return enabled;
-    }
+   @SuppressWarnings("unchecked") public static <T extends BungeeProductPlugin> T getPlugin(Class<T> type) {
+      T p = (T) INSTANCES.get(type);
+      if (p == null) {
+         throw new IllegalStateException(type.getName() + " nÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o estÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¡ carregado");
+      } else {
+         return p;
+      }
+   }
 
-    @SuppressWarnings("unchecked")
-    public static <T extends BungeeProductPlugin> T getPlugin(Class<T> type) {
-        BungeeProductPlugin p = INSTANCES.get(type);
-        if (p == null) {
-            throw new IllegalStateException(type.getName() + " não está carregado");
-        }
-        return (T) p;
-    }
+   public final void registerCommand(Command command) {
+      this.getProxy().getPluginManager().registerCommand(this.loader, command);
+      this.commands.add(command);
+   }
 
-    // ------------------------------------------------------------------ comandos, listeners e tasks
+   public final void registerListener(Listener listener) {
+      this.getProxy().getPluginManager().registerListener(this.loader, listener);
+      this.listeners.add(listener);
+   }
 
-    /** Registra o comando com o loader como dono; é removido se a licença for revogada. */
-    public final void registerCommand(Command command) {
-        getProxy().getPluginManager().registerCommand(loader, command);
-        commands.add(command);
-    }
+   public final ScheduledTask runAsync(Runnable task) {
+      AtomicReference<ScheduledTask> self = new AtomicReference();
+      ScheduledTask t = this.getProxy().getScheduler().runAsync(this.loader, this.oneShot(task, self));
+      self.set(t);
+      this.tasks.add(t);
+      return t;
+   }
 
-    /** Registra o listener com o loader como dono; é removido se a licença for revogada. */
-    public final void registerListener(Listener listener) {
-        getProxy().getPluginManager().registerListener(loader, listener);
-        listeners.add(listener);
-    }
+   public final ScheduledTask schedule(Runnable task, long delay, TimeUnit unit) {
+      AtomicReference<ScheduledTask> self = new AtomicReference();
+      ScheduledTask t = this.getProxy().getScheduler().schedule(this.loader, this.oneShot(task, self), delay, unit);
+      self.set(t);
+      this.tasks.add(t);
+      return t;
+   }
 
-    /** Executa assim que possível numa thread do scheduler do BungeeCord. */
-    public final ScheduledTask runAsync(final Runnable task) {
-        final AtomicReference<ScheduledTask> self = new AtomicReference<ScheduledTask>();
-        ScheduledTask t = getProxy().getScheduler().runAsync(loader, oneShot(task, self));
-        self.set(t);
-        tasks.add(t);
-        return t;
-    }
+   public final ScheduledTask schedule(Runnable task, long delay, long period, TimeUnit unit) {
+      ScheduledTask t = this.getProxy().getScheduler().schedule(this.loader, task, delay, period, unit);
+      this.tasks.add(t);
+      return t;
+   }
 
-    /** Executa uma vez depois do atraso. */
-    public final ScheduledTask schedule(final Runnable task, long delay, TimeUnit unit) {
-        final AtomicReference<ScheduledTask> self = new AtomicReference<ScheduledTask>();
-        ScheduledTask t = getProxy().getScheduler().schedule(loader, oneShot(task, self), delay, unit);
-        self.set(t);
-        tasks.add(t);
-        return t;
-    }
+   public final void cancel(ScheduledTask task) {
+      task.cancel();
+      this.tasks.remove(task);
+   }
 
-    /** Executa repetidamente; é cancelada se a licença for revogada. Cancele você mesmo no {@link #onDisable()} se quiser. */
-    public final ScheduledTask schedule(Runnable task, long delay, long period, TimeUnit unit) {
-        ScheduledTask t = getProxy().getScheduler().schedule(loader, task, delay, period, unit);
-        tasks.add(t);
-        return t;
-    }
-
-    /** Cancela uma task criada por {@code runAsync}/{@code schedule}. */
-    public final void cancel(ScheduledTask task) {
-        task.cancel();
-        tasks.remove(task);
-    }
-
-    /** Depois de rodar, a task de execução única sai da lista (para não acumular referências). */
-    private Runnable oneShot(final Runnable task, final AtomicReference<ScheduledTask> self) {
-        return new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    task.run();
-                } finally {
-                    ScheduledTask me = self.get();
-                    if (me != null) {
-                        tasks.remove(me);
-                    }
-                }
-            }
-        };
-    }
-
-    // ------------------------------------------------------------------ config.yml e resources
-
-    /** {@code config.yml} da pasta de dados, com o {@code config.yml} do jar como padrão. */
-    public Configuration getConfig() {
-        if (config == null) {
-            reloadConfig();
-        }
-        return config;
-    }
-
-    public void reloadConfig() {
-        configFile = new File(dataFolder, "config.yml");
-        ConfigurationProvider provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
-        try {
-            Configuration defaults = null;
-            InputStream def = getResource("config.yml");
-            if (def != null) {
-                try {
-                    defaults = provider.load(def);
-                } finally {
-                    def.close();
-                }
-            }
-            if (configFile.isFile()) {
-                config = defaults == null ? provider.load(configFile) : provider.load(configFile, defaults);
-            } else {
-                config = defaults != null ? defaults : new Configuration();
-            }
-        } catch (IOException e) {
-            logger.log(Level.SEVERE, "Não foi possível ler " + configFile, e);
-            config = new Configuration();
-        }
-    }
-
-    public void saveConfig() {
-        try {
-            ConfigurationProvider.getProvider(YamlConfiguration.class).save(getConfig(), configFile);
-        } catch (IOException e) {
-            logger.log(Level.SEVERE, "Não foi possível salvar " + configFile, e);
-        }
-    }
-
-    public void saveDefaultConfig() {
-        if (!new File(dataFolder, "config.yml").exists()) {
-            saveResource("config.yml", false);
-        }
-    }
-
-    /** Resource dentro do jar do produto (o loader serve o jar da memória). */
-    public InputStream getResource(String path) {
-        return getClass().getClassLoader().getResourceAsStream(path);
-    }
-
-    public void saveResource(String path, boolean replace) {
-        if (path == null || path.isEmpty()) {
-            throw new IllegalArgumentException("path vazio");
-        }
-        path = path.replace('\\', '/');
-        File out = new File(dataFolder, path);
-        // evita sair da pasta de dados com "../"
-        try {
-            if (!out.getCanonicalPath().startsWith(dataFolder.getCanonicalPath() + File.separator)) {
-                throw new IllegalArgumentException("path fora da pasta de dados: " + path);
-            }
-        } catch (IOException e) {
-            throw new IllegalArgumentException(e);
-        }
-        if (out.exists() && !replace) {
-            return;
-        }
-        InputStream in = getResource(path);
-        if (in == null) {
-            throw new IllegalArgumentException("Resource '" + path + "' não existe no jar do produto");
-        }
-        File parent = out.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            throw new IllegalStateException("Não foi possível criar " + parent);
-        }
-        try {
-            OutputStream os = new FileOutputStream(out);
+   private Runnable oneShot(final Runnable task, final AtomicReference self) {
+      return new Runnable() {
+         public void run() {
             try {
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    os.write(buf, 0, n);
-                }
+               task.run();
             } finally {
-                os.close();
-                in.close();
+               ScheduledTask me = (ScheduledTask)self.get();
+               if (me != null) {
+                  BungeeProductPlugin.this.tasks.remove(me);
+               }
+
             }
-        } catch (IOException e) {
-            logger.log(Level.SEVERE, "Não foi possível salvar " + out, e);
-        }
-    }
 
-    // ------------------------------------------------------------------ logger
+         }
+      };
+   }
 
-    /** O proxy já mostra o nome do logger como prefixo, então não se soma outro. */
-    private static final class ProductLogger extends Logger {
-        ProductLogger(String name, Logger parent) {
-            super(name, null);
-            setParent(parent);
-            setLevel(Level.ALL);
-        }
-    }
+   public Configuration getConfig() {
+      if (this.config == null) {
+         this.reloadConfig();
+      }
+
+      return this.config;
+   }
+
+   public void reloadConfig() {
+      this.configFile = new File(this.dataFolder, "config.yml");
+      ConfigurationProvider provider = ConfigurationProvider.getProvider(YamlConfiguration.class);
+
+      try {
+         Configuration defaults = null;
+         InputStream def = this.getResource("config.yml");
+         if (def != null) {
+            try {
+               defaults = provider.load(def);
+            } finally {
+               def.close();
+            }
+         }
+
+         if (this.configFile.isFile()) {
+            this.config = defaults == null ? provider.load(this.configFile) : provider.load(this.configFile, defaults);
+         } else {
+            this.config = defaults != null ? defaults : new Configuration();
+         }
+      } catch (IOException e) {
+         this.logger.log(Level.SEVERE, "NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o foi possÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­vel ler " + this.configFile, e);
+         this.config = new Configuration();
+      }
+
+   }
+
+   public void saveConfig() {
+      try {
+         ConfigurationProvider.getProvider(YamlConfiguration.class).save(this.getConfig(), this.configFile);
+      } catch (IOException e) {
+         this.logger.log(Level.SEVERE, "NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o foi possÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­vel salvar " + this.configFile, e);
+      }
+
+   }
+
+   public void saveDefaultConfig() {
+      if (!(new File(this.dataFolder, "config.yml")).exists()) {
+         this.saveResource("config.yml", false);
+      }
+
+   }
+
+   public InputStream getResource(String path) {
+      return this.getClass().getClassLoader().getResourceAsStream(path);
+   }
+
+   public void saveResource(String path, boolean replace) {
+      if (path != null && !path.isEmpty()) {
+         path = path.replace('\\', '/');
+         File out = new File(this.dataFolder, path);
+
+         try {
+            if (!out.getCanonicalPath().startsWith(this.dataFolder.getCanonicalPath() + File.separator)) {
+               throw new IllegalArgumentException("path fora da pasta de dados: " + path);
+            }
+         } catch (IOException e) {
+            throw new IllegalArgumentException(e);
+         }
+
+         if (!out.exists() || replace) {
+            InputStream in = this.getResource(path);
+            if (in == null) {
+               throw new IllegalArgumentException("Resource '" + path + "' nÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o existe no jar do produto");
+            } else {
+               File parent = out.getParentFile();
+               if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                  throw new IllegalStateException("NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o foi possÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­vel criar " + parent);
+               } else {
+                  try {
+                     OutputStream os = new FileOutputStream(out);
+
+                     try {
+                        byte[] buf = new byte[8192];
+
+                        int n;
+                        while((n = in.read(buf)) > 0) {
+                           os.write(buf, 0, n);
+                        }
+                     } finally {
+                        os.close();
+                        in.close();
+                     }
+                  } catch (IOException e) {
+                     this.logger.log(Level.SEVERE, "NÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â£o foi possÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â­vel salvar " + out, e);
+                  }
+
+               }
+            }
+         }
+      } else {
+         throw new IllegalArgumentException("path vazio");
+      }
+   }
+
+   private static final class ProductLogger extends Logger {
+      ProductLogger(String name, Logger parent) {
+         super(name, (String)null);
+         this.setParent(parent);
+         this.setLevel(Level.ALL);
+      }
+   }
 }

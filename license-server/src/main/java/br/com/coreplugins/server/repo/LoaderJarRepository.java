@@ -1,25 +1,22 @@
 package br.com.coreplugins.server.repo;
 
+import java.time.Instant;
+import java.util.Optional;
 import br.com.coreplugins.server.model.LoaderJar;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 
-import java.time.Instant;
-import java.util.Optional;
-
 public interface LoaderJarRepository extends JpaRepository<LoaderJar, Long> {
+   Optional<Meta> findMetaById(Long id);
 
-    /** Só os metadados (a listagem não precisa carregar o arquivo). */
-    interface Meta {
-        long getSizeBytes();
+   @Query("select j.data from LoaderJar j where j.id = 1")
+   Optional<byte[]> findData();
 
-        String getSha256();
+   public interface Meta {
+      long getSizeBytes();
 
-        Instant getUpdatedAt();
-    }
+      String getSha256();
 
-    Optional<Meta> findMetaById(Long id);
-
-    @Query("select j.data from LoaderJar j where j.id = 1")
-    Optional<byte[]> findData();
+      Instant getUpdatedAt();
+   }
 }

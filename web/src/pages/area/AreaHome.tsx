@@ -2,8 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, brl, downloadLoader } from '../../api';
 import type { CheckinView, LibraryItem, LoaderInfo, Selection, ServerView, UpdateItem } from '../../api';
 import { EmptyBox, PageHead, SecHead } from '../../components/PageParts';
-import { CatTag, PixelIcon } from '../../components/PixelIcon';
-import { UpdatePluginThumb } from '../../components/PluginThumbs';
+import { ServerPluginThumb, UpdatePluginThumb } from '../../components/PluginThumbs';
 import { dateBR, msg, serverName } from '../../lib/format';
 
 /** Início: check-in diário + download do loader, plugins sem servidor e novidades. */
@@ -15,7 +14,7 @@ export function AreaHome({ library, servers, ready, onAssigned }: { library: Lib
         <CheckinCard />
         <LoaderCard />
       </div>
-      <UnassignedSection library={library} servers={servers} ready={ready} onAssigned={onAssigned} />
+      {/* <UnassignedSection library={library} servers={servers} ready={ready} onAssigned={onAssigned} /> */}
       <UpdatesSection />
     </div>
   );
@@ -141,7 +140,7 @@ export function UnassignedSection({ library, servers, ready, onAssigned }: { lib
       )}
       {free.length > 0 && <p className="muted">Estes plugins são seus, mas ainda não rodam em nenhum servidor.</p>}
       {note && <p className="notice" role="status">{note}</p>}
-      <div className="grid">{free.map(p => <UnassignedCard key={p.id} plugin={p} servers={servers} onAssigned={s => assigned(s, p)} />)}</div>
+      <ul className="news-list unassigned-list">{free.map(p => <li key={p.id}><UnassignedCard plugin={p} servers={servers} onAssigned={s => assigned(s, p)} /></li>)}</ul>
     </section>
   );
 }
@@ -164,27 +163,31 @@ export function UnassignedCard({ plugin, servers, onAssigned }: { plugin: Librar
   };
 
   return (
-    <article className="card">
-      <div className="card-head">
-        <PixelIcon id={plugin.id} cat={plugin.category} />
-        <div><CatTag cat={plugin.category} /><h3>{plugin.name}</h3></div>
+    <article className="card news-card unassigned-card">
+      <span className="cart-thumb">
+        <ServerPluginThumb productId={plugin.id} category={plugin.category} images={plugin.images ?? []} />
+      </span>
+      <div className="cart-info">
+        <div className="news-head">
+          <span className="cart-name">{plugin.name}</span>
+          <span className="ver">v{plugin.version.replace(/^v/i, '')}</span>
+          <span className="status PENDING">Sem servidor</span>
+        </div>
+        <span className="muted cart-cat">{plugin.category || 'Sem categoria'}</span>
+        {plugin.command && <span className="muted cart-cat">Comando: <code className="cmd">{plugin.command}</code></span>}
+        {servers.length === 0
+          ? <a className="btn" href="#/area/servidores"><i className="fa-solid fa-plus" aria-hidden="true" /> Cadastrar um servidor</a>
+          : (
+            <div className="row assign">
+              <select aria-label={'Servidor para ' + plugin.name} value={chosen} onChange={e => setSid(e.target.value)}>
+                {servers.length > 1 && <option value="">Escolher servidor…</option>}
+                {servers.map(s => <option key={s.id} value={String(s.id)}>{serverName(s)}</option>)}
+              </select>
+              <button className="btn primary small" disabled={busy || chosen === ''} onClick={assign}>{busy ? 'Atribuindo…' : 'Atribuir'}</button>
+            </div>
+          )}
+        {err && <p className="notice bad" role="alert">{err}</p>}
       </div>
-      <div className="row between">
-        <span className="muted">versão {plugin.version}{plugin.command ? <> · <code className="cmd">{plugin.command}</code></> : null}</span>
-        <span className="status PENDING">Sem servidor</span>
-      </div>
-      {servers.length === 0
-        ? <a className="btn" href="#/area/servidores"><i className="fa-solid fa-plus" aria-hidden="true" /> Cadastrar um servidor</a>
-        : (
-          <div className="row assign">
-            <select aria-label={'Servidor para ' + plugin.name} value={chosen} onChange={e => setSid(e.target.value)}>
-              {servers.length > 1 && <option value="">Escolher servidor…</option>}
-              {servers.map(s => <option key={s.id} value={String(s.id)}>{serverName(s)}</option>)}
-            </select>
-            <button className="btn primary small" disabled={busy || chosen === ''} onClick={assign}>{busy ? 'Atribuindo…' : 'Atribuir'}</button>
-          </div>
-        )}
-      {err && <p className="notice bad" role="alert">{err}</p>}
     </article>
   );
 }

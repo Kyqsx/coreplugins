@@ -1,0 +1,121 @@
+# Recompensas do coreMinas (mesmo formato do yMinas): é AQUI que elas são criadas.
+# No menu de cada mina você só escolhe o NOME da recompensa (Reco1, Reco2...) e a chance (%) por bloco quebrado.
+# Depois de editar este arquivo: /minaadmin reload
+#
+# Cada recompensa tem 4 blocos:
+#   Preview   - o item que aparece nos menus (admin).
+#   Item      - o item que é dado ao jogador. SÓ é dado se Command.Use estiver false.
+#   Mensagens - Title, Actionbar e Chat enviados ao receber. Deixe '' (ou []) para não usar.
+#   Command   - comandos rodados no console. SÓ rodam se Use estiver true.
+#
+# Campos de item (Preview e Item):
+#   CustomSkull: true + URL  -> cabeça com textura (URL completa da textura, só o hash dela, ou o valor base64)
+#   ID    -> nome do material (STONE, GOLD_INGOT...). ID numérico só funciona até a 1.12.
+#   Data  -> data do item (só até a 1.12), ex.: lã vermelha = WOOL com Data: 14
+#   Name, Amount (1 a 64), Lore, Enchants (formato 'NOME:nível', ex.: 'DAMAGE_ALL:5'; deixe - '' para nenhum)
+#
+# Placeholders (mensagens e comandos): {player} {mina} {recompensa}
+# Nos comandos também: {amount} (vale PlaceholderAmount; a soma da quantidade acumulada vem com o armazém).
+# Cores com &.
+Recompensas:
+  Reco1:
+    Preview:
+      CustomSkull: false
+      URL: ''
+      ID: DIAMOND
+      Data: 0
+      Name: '&a+100 Blocos'
+      Amount: 1
+      Lore:
+        - '&aVocê irá ganhar blocos de mineração!'
+      Enchants:
+        - ''
+    Item:
+      CustomSkull: false
+      URL: ''
+      ID: STONE
+      Data: 0
+      Name: ''
+      Amount: 1
+      Lore: []
+      Enchants:
+        - ''
+    Mensagens:
+      Title: '&a+100 Blocos'   # deixe '' para não usar
+      Actionbar: ''            # deixe '' para não usar
+      Chat: []
+    Command:
+      Use: true
+      PlaceholderAmount: 1
+      MultiplyPlaceholder: true
+      List:
+        - 'blocos add {player} 100'
+
+  Reco2:
+    Preview:
+      CustomSkull: false
+      URL: ''
+      ID: GOLD_INGOT
+      Data: 0
+      Name: '&6+10 Cash'
+      Amount: 1
+      Lore:
+        - '&6Você irá ganhar cash!'
+      Enchants:
+        - ''
+    Item:
+      CustomSkull: false
+      URL: ''
+      ID: STONE
+      Data: 0
+      Name: ''
+      Amount: 1
+      Lore: []
+      Enchants:
+        - ''
+    Mensagens:
+      Title: ''
+      Actionbar: '&6+10 cash'
+      Chat:
+        - '&e&lMina: &fVocê encontrou &610 cash&f.'
+    Command:
+      Use: true
+      PlaceholderAmount: 1
+      MultiplyPlaceholder: true
+      List:
+        - 'points add {player} 10'
+
+  # Exemplo de recompensa que dá ITEM (Command.Use: false): uma picareta encantada.
+  Reco3:
+    Preview:
+      CustomSkull: false
+      URL: ''
+      ID: DIAMOND_PICKAXE
+      Data: 0
+      Name: '&b&lPicareta da Sorte'
+      Amount: 1
+      Lore:
+        - '&7Você irá ganhar uma picareta!'
+      Enchants:
+        - ''
+    Item:
+      CustomSkull: false
+      URL: ''
+      ID: DIAMOND_PICKAXE
+      Data: 0
+      Name: '&b&lPicareta da Sorte'
+      Amount: 1
+      Lore:
+        - '&7Achada na mina.'
+      Enchants:
+        - 'DIG_SPEED:3'
+    Mensagens:
+      Title: '&bPicareta da Sorte!'
+      Actionbar: ''
+      Chat:
+        - '&aVocê achou uma &bPicareta da Sorte&a!'
+    Command:
+      Use: false
+      PlaceholderAmount: 1
+      MultiplyPlaceholder: false
+      List: []

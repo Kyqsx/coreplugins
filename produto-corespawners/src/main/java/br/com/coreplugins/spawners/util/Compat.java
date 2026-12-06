@@ -5,86 +5,76 @@ import org.bukkit.entity.LivingEntity;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 
-/**
- * Chamadas que não existem em todas as versões (1.8 até as atuais). Cada uma tenta o método moderno
- * e, se o servidor for antigo, cai para uma alternativa ou simplesmente não faz nada.
- */
 public final class Compat {
+   public static final String TAG = "coreSpawners";
 
-    /** Marca as entidades criadas pelo plugin (para limpar sobras depois de um crash). */
-    public static final String TAG = "coreSpawners";
+   private Compat() {
+   }
 
-    private Compat() {
-    }
+   public static void tag(Entity e) {
+      try {
+         e.addScoreboardTag("coreSpawners");
+      } catch (Throwable var2) {
+      }
 
-    public static void tag(Entity e) {
-        try {
-            e.addScoreboardTag(TAG);
-        } catch (Throwable ignored) {
-            // servidor antigo (< 1.11): sem marca; as entidades são removidas ao descarregar o chunk
-        }
-    }
+   }
 
-    public static boolean tagged(Entity e) {
-        try {
-            return e.getScoreboardTags().contains(TAG);
-        } catch (Throwable ignored) {
-            return false;
-        }
-    }
+   public static boolean tagged(Entity e) {
+      try {
+         return e.getScoreboardTags().contains("coreSpawners");
+      } catch (Throwable var2) {
+         return false;
+      }
+   }
 
-    /** Sem IA, sem som, sem despawn e sem pegar itens. */
-    public static void freeze(LivingEntity e) {
-        try {
-            e.setAI(false);
-        } catch (Throwable t) {
-            try {
-                e.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, Integer.MAX_VALUE, 255, false, false));
-            } catch (Throwable ignored) {
-                // sem alternativa
-            }
-        }
-        try {
-            e.setSilent(true);
-        } catch (Throwable ignored) {
-            // < 1.9
-        }
-        try {
-            e.setRemoveWhenFarAway(false);
-        } catch (Throwable ignored) {
-            // sem suporte
-        }
-        try {
-            e.setCanPickupItems(false);
-        } catch (Throwable ignored) {
-            // sem suporte
-        }
-        try {
-            e.setCollidable(false);
-        } catch (Throwable ignored) {
-            // < 1.9
-        }
-    }
+   public static void freeze(LivingEntity e) {
+      try {
+         e.setAI(false);
+      } catch (Throwable var8) {
+         try {
+            e.addPotionEffect(new PotionEffect(PotionEffectType.SLOW, Integer.MAX_VALUE, 255, false, false));
+         } catch (Throwable var7) {
+         }
+      }
 
-    @SuppressWarnings("deprecation")
-    public static void setMaxHealth(LivingEntity e, double health) {
-        if (!(health > 0D)) {
-            return;
-        }
-        try {
+      try {
+         e.setSilent(true);
+      } catch (Throwable var6) {
+      }
+
+      try {
+         e.setRemoveWhenFarAway(false);
+      } catch (Throwable var5) {
+      }
+
+      try {
+         e.setCanPickupItems(false);
+      } catch (Throwable var4) {
+      }
+
+      try {
+         e.setCollidable(false);
+      } catch (Throwable var3) {
+      }
+
+   }
+
+   public static void setMaxHealth(LivingEntity e, double health) {
+      if (health > (double)0.0F) {
+         try {
             e.setMaxHealth(health);
             e.setHealth(health);
-        } catch (Throwable ignored) {
-            // mantém a vida padrão da entidade
-        }
-    }
+         } catch (Throwable var4) {
+         }
 
-    @SuppressWarnings("deprecation")
-    public static double maxHealth(LivingEntity e) {
-        try {
-            return e.getMaxHealth();
-        } catch (Throwable t) {
-            return 20D;
-        }
-    }
+      }
+   }
+
+   public static double maxHealth(LivingEntity e) {
+      try {
+         return e.getMaxHealth();
+      } catch (Throwable var2) {
+         return (double)20.0F;
+      }
+   }
 }

@@ -1,40 +1,42 @@
 package br.com.coreplugins.server.store.web;
 
 import br.com.coreplugins.server.store.service.ReviewService;
-import org.springframework.web.bind.annotation.*;
-
 import java.util.List;
 import java.util.Map;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
-/** Avaliações no painel admin (protegido pela sessão de administrador, como todo /api/admin/**). */
 @RestController
-@RequestMapping("/api/admin/reviews")
+@RequestMapping({"/api/admin/reviews"})
 public class AdminReviewController {
+   private final ReviewService reviews;
 
-    /** Os dois campos são opcionais: manda só o que mudou. {@code reply} vazio apaga a resposta. */
-    public record UpdateReq(Boolean hidden, String reply) {
-    }
+   public AdminReviewController(ReviewService reviews) {
+      this.reviews = reviews;
+   }
 
-    private final ReviewService reviews;
+   @GetMapping
+   public List list(@RequestParam(value = "productId",required = false) String productId, @RequestParam(value = "visibility",required = false) String visibility) {
+      return this.reviews.adminList(productId, visibility);
+   }
 
-    public AdminReviewController(ReviewService reviews) {
-        this.reviews = reviews;
-    }
+   @PutMapping({"/{id}"})
+   public ReviewService.AdminReviewView update(@PathVariable Long id, @RequestBody UpdateReq r) {
+      return this.reviews.adminUpdate(id, r.hidden(), r.reply());
+   }
 
-    @GetMapping
-    public List<ReviewService.AdminReviewView> list(@RequestParam(value = "productId", required = false) String productId,
-                                                    @RequestParam(value = "visibility", required = false) String visibility) {
-        return reviews.adminList(productId, visibility);
-    }
+   @DeleteMapping({"/{id}"})
+   public Map delete(@PathVariable Long id) {
+      this.reviews.adminDelete(id);
+      return Map.of("ok", true);
+   }
 
-    @PutMapping("/{id}")
-    public ReviewService.AdminReviewView update(@PathVariable Long id, @RequestBody UpdateReq r) {
-        return reviews.adminUpdate(id, r.hidden(), r.reply());
-    }
-
-    @DeleteMapping("/{id}")
-    public Map<String, Object> delete(@PathVariable Long id) {
-        reviews.adminDelete(id);
-        return Map.of("ok", true);
-    }
+   public static record UpdateReq(Boolean hidden, String reply) {
+   }
 }

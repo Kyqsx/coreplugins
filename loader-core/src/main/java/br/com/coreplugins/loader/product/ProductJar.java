@@ -12,81 +12,82 @@ import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
-/** Conteúdo de um jar de produto mantido só na memória. Nada disto é gravado em disco. */
 public final class ProductJar {
+   private static final long MAX_TOTAL_BYTES = 536870912L;
+   private static final int MAX_ENTRIES = 50000;
+   private final Map entries;
+   private final Set directories;
 
-    private static final long MAX_TOTAL_BYTES = 512L * 1024 * 1024; // proteção contra zip bomb
-    private static final int MAX_ENTRIES = 50_000;
+   private ProductJar(Map entries, Set directories) {
+      this.entries = entries;
+      this.directories = directories;
+   }
 
-    private final Map<String, byte[]> entries;
-    private final Set<String> directories;
+   public static ProductJar parse(byte[] jar) throws IOException {
+      Map<String, byte[]> map = new HashMap();
+      Set<String> dirs = new LinkedHashSet();
+      long total = 0L;
+      ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(jar));
 
-    private ProductJar(Map<String, byte[]> entries, Set<String> directories) {
-        this.entries = entries;
-        this.directories = directories;
-    }
+      ZipEntry e;
+      try {
+         while((e = zip.getNextEntry()) != null) {
+            if (e.isDirectory()) {
+               dirs.add(e.getName());
+            } else {
+               if (map.size() >= 50000) {
+                  throw new IOException("Jar com entradas demais");
+               }
 
-    public static ProductJar parse(byte[] jar) throws IOException {
-        Map<String, byte[]> map = new HashMap<String, byte[]>();
-        Set<String> dirs = new LinkedHashSet<String>();
-        long total = 0;
-        ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(jar));
-        try {
-            ZipEntry e;
-            while ((e = zip.getNextEntry()) != null) {
-                if (e.isDirectory()) {
-                    dirs.add(e.getName());
-                    continue;
-                }
-                if (map.size() >= MAX_ENTRIES) {
-                    throw new IOException("Jar com entradas demais");
-                }
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = zip.read(buf)) > 0) {
-                    total += n;
-                    if (total > MAX_TOTAL_BYTES) {
-                        throw new IOException("Jar descomprimido grande demais");
-                    }
-                    out.write(buf, 0, n);
-                }
-                map.put(e.getName(), out.toByteArray());
+               ByteArrayOutputStream out = new ByteArrayOutputStream();
+               byte[] buf = new byte[8192];
+
+               int n;
+               while((n = zip.read(buf)) > 0) {
+                  total += (long)n;
+                  if (total > 536870912L) {
+                     throw new IOException("Jar descomprimido grande demais");
+                  }
+
+                  out.write(buf, 0, n);
+               }
+
+               map.put(e.getName(), out.toByteArray());
             }
-        } finally {
-            zip.close();
-        }
-        return new ProductJar(Collections.unmodifiableMap(map), Collections.unmodifiableSet(dirs));
-    }
+         }
+      } finally {
+         zip.close();
+      }
 
-    public byte[] get(String path) {
-        return entries.get(path);
-    }
+      return new ProductJar(Collections.unmodifiableMap(map), Collections.unmodifiableSet(dirs));
+   }
 
-    public byte[] classBytes(String className) {
-        return entries.get(className.replace('.', '/') + ".class");
-    }
+   public byte[] get(String path) {
+      return (byte[])this.entries.get(path);
+   }
 
-    public byte[] pluginYml() {
-        return entries.get("plugin.yml");
-    }
+   public byte[] classBytes(String className) {
+      return (byte[])this.entries.get(className.replace('.', '/') + ".class");
+   }
 
-    public InputStream open(String path) {
-        byte[] b = entries.get(path);
-        return b == null ? null : new ByteArrayInputStream(b);
-    }
+   public byte[] pluginYml() {
+      return (byte[])this.entries.get("plugin.yml");
+   }
 
-    /** Pastas vazias declaradas no jar (ex.: {@code addons/}); as com arquivos nascem junto com eles. */
-    public Set<String> directories() {
-        return directories;
-    }
+   public InputStream open(String path) {
+      byte[] b = (byte[])this.entries.get(path);
+      return b == null ? null : new ByteArrayInputStream(b);
+   }
 
-    /** Todos os caminhos de arquivos do jar. */
-    public Set<String> paths() {
-        return entries.keySet();
-    }
+   public Set<String> directories() {
+      return this.directories;
+   }
 
-    public int size() {
-        return entries.size();
-    }
+   public Set<String> paths() {
+      return this.entries.keySet();
+   }
+
+   public int size() {
+      return this.entries.size();
+   }
 }

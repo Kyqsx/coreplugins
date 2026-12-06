@@ -138,6 +138,37 @@ O servidor mantém sempre dois pares RSA: o **atual** (assina) e o **próximo** 
 Em seguida baixe `/api/v1/public-keys` de novo, recompile o loader e distribua nas próximas versões. **Só funciona para loaders que já embutiam o "próximo" antes da rotação**:
 loaders feitos só com a chave antiga (`/api/v1/public-key`) quebram. Com várias instâncias do servidor, reinicie as outras depois de rotacionar.
 
+### Verificando a integridade do corePlugins.jar
+
+Achado A-02 do pentest (supply chain): o `corePlugins.jar` sai assinado (`jarsigner`) e o servidor publica o
+SHA-256 do release atual **sem exigir login**, assinado com a mesma chave RSA que o loader já embute — ou seja,
+dá pra conferir sem confiar de novo no mesmo servidor que se está auditando.
+
+```bash
+# 1) gere o keystore de assinatura UMA vez, fora do repositório (guarde como guarda a MASTER_KEY)
+./release/gerar-keystore.sh /caminho/fora-do-repo/coreplugins-release.p12
+
+# 2) a cada release: compila, assina e mostra o SHA-256
+JARSIGNER_KEYSTORE=/caminho/fora-do-repo/coreplugins-release.p12 JARSIGNER_STOREPASS='...' \
+  ./release/empacotar.sh https://license.seudominio.com.br
+
+# 3) anote o SHA-256 em release/CHECKSUMS.md (fica no histórico do git — fora do alcance de quem só comprometeu a VPS)
+```
+
+Quem baixou o jar confere de dois jeitos, sem precisar confiar no canal de download:
+
+```bash
+# a) a assinatura do próprio arquivo (funciona offline, contra a fingerprint publicada)
+jarsigner -verify -verbose -certs corePlugins.jar
+
+# b) o hash publicado pelo servidor (assinado com a chave RSA do protocolo de licença)
+curl -s https://license.seudominio.com.br/api/v1/loader/checksum
+sha256sum corePlugins.jar
+```
+
+Por padrão (`mvn clean package` sem variáveis extras) o build **não assina** nada — `jarsigner.skip=true` é o
+default, então o fluxo de desenvolvimento normal não muda.
+
 O `api` e o `loader` compilam contra o Spigot API **1.8.8** (`spigot.version` em `api/pom.xml` e `loader/pom.xml`), então o build quebra se algum código usar algo que não existe na 1.8. O jar roda da 1.8 até as versões atuais e exige Java 8 ou mais novo. Os produtos continuam usando o `spigot.version` do `pom.xml` raiz (1.16.5); cada produto é responsável pela própria compatibilidade com 1.8.
 
 ## BungeeCord e Velocity
@@ -146,7 +177,7 @@ O `corePlugins.jar` é **universal**: o mesmo arquivo vai em `plugins/` do Spigo
 Waterfall) ou do Velocity. Cada plataforma lê o descritor dela (`plugin.yml`, `bungee.yml`, `velocity-plugin.json`) e o
 download da Área do Cliente continua sendo um jar só. Os loaders de proxy seguem as mesmas regras do Bukkit: só negação
 assinada desliga, falha de rede nunca, instalação nova só recebe aviso, carência de `denied-grace-minutes`, jar sempre na
-memória, `/coreplugins status|reload` (alias `/cpl`, permissão `coreplugins.admin`).
+memória, `/coreplugins status|reload` (alias `/cpl`, permissão `coreplugins.admin`). O `/coreplugins` é o mesmo em todo lugar: o jogador que o digita fala com o servidor em que está, e o console do proxy mostra o proxy. Ninguém entra pelo proxy no jogo, então o proxy só é consultado pelo console.
 
 **Licença por IP:porta.** No proxy o IP:porta é o que os jogadores usam: a porta do primeiro `listener` do `config.yml`
 do BungeeCord, ou a porta do `bind` do `velocity.toml`. O cliente cadastra o proxy na Área do Cliente como qualquer outro
@@ -298,16 +329,22 @@ Veja `example-product/` (`ExampleProduct.java`, `plugin.yml`, `config.yml`).
 - Perdeu a senha ou o celular do 2FA? Suba uma vez com `ADMIN_RESET=true` + `ADMIN_EMAIL` + `ADMIN_PASSWORD` novos: troca a senha e
   zera o 2FA para recadastrar (derruba as sessões). Depois remova `ADMIN_RESET`.
 - Ações de escrita no painel são registradas no log (`coreplugins.admin.audit`: quem, método e rota).
-- `/api/admin/**` acessível só pela loja/VPN/IP fixo no proxy: o login protege, mas não precisa ficar exposto à internet.
+- `/api/admin/**` só de IP conhecido: `ADMIN_ALLOWED_IPS` (o app responde 404 para os demais) **e** `deploy/admin-guard.caddy`
+  no proxy. O login protege, mas não precisa ficar exposto à internet (achado M-02).
+- CAPTCHA depois de falhas de login: `TURNSTILE_SITE_KEY` + `TURNSTILE_SECRET` (Cloudflare Turnstile, grátis). Alertas de login/admin
+  no Discord: `SECURITY_WEBHOOK_URL`. Detalhes em `ATUALIZACAO-SEGURANCA.md` (achado M-03).
 - Rate limit por IP em `/api/v1/auth` e `/api/v1/products/**/download` no Nginx.
 - PostgreSQL é o único banco: `DB_URL`, `DB_USER`, `DB_PASSWORD` (padrão `localhost:5432/licenses`). Troque
   `ddl-auto: update` por Flyway/Liquibase antes de ter clientes de verdade.
 - Pagamento real: `PAYMENT_MODE=mercadopago`, `MP_ACCESS_TOKEN`, `PUBLIC_URL` (HTTPS). Veja `LOCAL.md`.
+- O perfil `prod` já fixa `payment-mode=mercadopago` e `require-live-gateway=true`: o servidor **recusa subir**
+  (não só recusa a rota) se isso não valer de verdade — fecha o achado M-01 (simulate-pay esquecido ligado).
+- Ofusque o `corePlugins.jar` e os jars dos produtos (ProGuard/Allatori), e assine o `corePlugins.jar` antes de
+  distribuir (veja "Verificando a integridade do corePlugins.jar" acima — achado A-02).
 - `MASTER_KEY` obrigatória no perfil `prod` (o servidor recusa subir sem ela). Perdeu a `MASTER_KEY`? Os segredos do banco ficam ilegíveis: trate como perda das chaves.
 - Backup do PostgreSQL: ele guarda contas, pedidos, os jars dos produtos (`product_jars`) e os segredos do servidor (`server_secrets`: pares RSA e o segredo que assina as sessões, cifrados com a `MASTER_KEY`). Guarde o dump e a `MASTER_KEY` em lugares diferentes.
 - Sessões revogáveis: `POST /api/store/logout` (site) e `POST /api/admin/auth/logout` (painel) derrubam **todos** os tokens da conta; `PUT /api/store/password` troca a senha e faz o mesmo.
 - Migrando de uma instalação com arquivos? Na primeira subida num banco vazio, passe `SEED_RSA_PRIVATE_KEY`, `SEED_RSA_PUBLIC_KEY` e `SEED_TOKEN_SECRET` com o conteúdo de `data/keys/private.key`, `public.key` e `token.secret`, e reenvie os jars pelo painel. Depois remova essas variáveis.
-- Ofusque o `corePlugins.jar` e os jars dos produtos (ProGuard/Allatori).
 
 ## Limites (leia)
 

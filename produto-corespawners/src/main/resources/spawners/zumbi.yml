@@ -74,6 +74,12 @@ drops:
       collect: true
       item:
         material: ROTTEN_FLESH
+        name: '&6&lCarne Podre de Zumbi'
+        lore:
+          - '&7Drop do {type}&7.'
+          - ''
+          - '&8Guarde de volta no gerador'
+          - '&8para poder vendê-lo.'
       price:
         currency: auto
         amount: 120.0

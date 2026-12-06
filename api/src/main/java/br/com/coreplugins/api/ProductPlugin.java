@@ -1,15 +1,5 @@
 package br.com.coreplugins.api;
 
-import org.bukkit.Bukkit;
-import org.bukkit.Server;
-import org.bukkit.command.PluginCommand;
-import org.bukkit.configuration.file.FileConfiguration;
-import org.bukkit.configuration.file.YamlConfiguration;
-import org.bukkit.event.HandlerList;
-import org.bukkit.event.Listener;
-import org.bukkit.plugin.PluginDescriptionFile;
-import org.bukkit.plugin.java.JavaPlugin;
-
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
@@ -26,239 +16,218 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import org.bukkit.Bukkit;
+import org.bukkit.Server;
+import org.bukkit.command.PluginCommand;
+import org.bukkit.configuration.file.FileConfiguration;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.event.HandlerList;
+import org.bukkit.event.Listener;
+import org.bukkit.plugin.PluginDescriptionFile;
+import org.bukkit.plugin.java.JavaPlugin;
 
-/**
- * Classe principal de todo produto. Substitui {@code JavaPlugin}.
- *
- * <p>O plugin registrado no servidor é o <b>loader</b> ({@link #getLoader()}). A classe principal
- * do produto <b>não</b> é um {@code Plugin}: sempre que a API do Bukkit pedir um {@code Plugin}
- * (eventos, scheduler, comandos), passe {@code getLoader()}.</p>
- *
- * <p>A superfície é parecida com a do {@code JavaPlugin} para facilitar a conversão:
- * {@code getConfig()}, {@code saveDefaultConfig()}, {@code saveResource()}, {@code getCommand()},
- * {@code getDataFolder()}, {@code getLogger()} etc.</p>
- */
 public abstract class ProductPlugin {
+   public static final String LOADER_CLASSLOADER_PREFIX = "br.com.coreplugins.loader";
+   private static final Map<Class<?>, ProductPlugin> INSTANCES = new ConcurrentHashMap<>();
+   private JavaPlugin loader;
+   private PluginDescriptionFile description;
+   private File dataFolder;
+   private Logger logger;
+   private Map<String, PluginCommand> commands = Collections.emptyMap();
+   private final List<Listener> listeners = new ArrayList<>();
+   private File configFile;
+   private FileConfiguration config;
+   private volatile boolean enabled;
 
-    /** Pacote do classloader do loader. Usado em {@link #isLoadedByLoader()}. */
-    public static final String LOADER_CLASSLOADER_PREFIX = "br.com.coreplugins.loader";
+   public void onLoad() {
+   }
 
-    private static final Map<Class<?>, ProductPlugin> INSTANCES = new ConcurrentHashMap<Class<?>, ProductPlugin>();
+   public void onEnable() {
+   }
 
-    private JavaPlugin loader;
-    private PluginDescriptionFile description;
-    private File dataFolder;
-    private Logger logger;
-    private Map<String, PluginCommand> commands = Collections.emptyMap();
-    private final List<Listener> listeners = new ArrayList<Listener>();
+   public void onDisable() {
+   }
 
-    private File configFile;
-    private FileConfiguration config;
-    private volatile boolean enabled;
+   public final void attach(JavaPlugin loader, PluginDescriptionFile description, File dataFolder, Map<String, PluginCommand> commands) {
+      if (this.loader != null) {
+         throw new IllegalStateException("Produto jÃ¡ anexado ao loader");
+      } else {
+         this.loader = loader;
+         this.description = description;
+         this.dataFolder = dataFolder;
+         this.commands = new HashMap<>(commands);
+         this.logger = new ProductLogger(description.getName(), loader.getLogger());
+         INSTANCES.put(this.getClass(), this);
+      }
+   }
 
-    // ------------------------------------------------------------------ ciclo de vida
+   public final void markEnabled(boolean enabled) {
+      this.enabled = enabled;
+   }
 
-    public void onLoad() {
-    }
+   public final void releaseResources() {
+      for(Listener l : this.listeners) {
+         HandlerList.unregisterAll(l);
+      }
 
-    public void onEnable() {
-    }
+      this.listeners.clear();
+      INSTANCES.remove(this.getClass());
+   }
 
-    public void onDisable() {
-    }
+   public final JavaPlugin getLoader() {
+      return this.loader;
+   }
 
-    // ------------------------------------------------------------------ uso interno do loader
+   public final File getDataFolder() {
+      return this.dataFolder;
+   }
 
-    /** INTERNO: chamado pelo loader antes de {@link #onLoad()}. Não chame no produto. */
-    public final void attach(JavaPlugin loader, PluginDescriptionFile description, File dataFolder,
-                             Map<String, PluginCommand> commands) {
-        if (this.loader != null) {
-            throw new IllegalStateException("Produto já anexado ao loader");
-        }
-        this.loader = loader;
-        this.description = description;
-        this.dataFolder = dataFolder;
-        this.commands = new HashMap<String, PluginCommand>(commands);
-        this.logger = new ProductLogger(description.getName(), loader.getLogger());
-        INSTANCES.put(getClass(), this);
-    }
+   public final Logger getLogger() {
+      return this.logger;
+   }
 
-    /** INTERNO: marca o estado habilitado. */
-    public final void markEnabled(boolean enabled) {
-        this.enabled = enabled;
-    }
+   public final Server getServer() {
+      return Bukkit.getServer();
+   }
 
-    /** INTERNO: solta listeners e a instância estática. Chamado pelo loader depois de {@link #onDisable()}. */
-    public final void releaseResources() {
-        for (Listener l : listeners) {
-            HandlerList.unregisterAll(l);
-        }
-        listeners.clear();
-        INSTANCES.remove(getClass());
-    }
+   public final String getName() {
+      return this.description.getName();
+   }
 
-    // ------------------------------------------------------------------ API parecida com JavaPlugin
+   public final String getVersion() {
+      return this.description.getVersion();
+   }
 
-    /** O {@code JavaPlugin} real. Use em tudo que o Bukkit pedir um {@code Plugin}. */
-    public final JavaPlugin getLoader() {
-        return loader;
-    }
+   public final PluginDescriptionFile getDescription() {
+      return this.description;
+   }
 
-    public final File getDataFolder() {
-        return dataFolder;
-    }
+   public final boolean isEnabled() {
+      return this.enabled;
+   }
 
-    public final Logger getLogger() {
-        return logger;
-    }
+   public final PluginCommand getCommand(String name) {
+      return (PluginCommand)this.commands.get(name.toLowerCase(Locale.ROOT));
+   }
 
-    public final Server getServer() {
-        return Bukkit.getServer();
-    }
+   public final void registerEvents(Listener listener) {
+      Bukkit.getPluginManager().registerEvents(listener, this.loader);
+      this.listeners.add(listener);
+   }
 
-    public final String getName() {
-        return description.getName();
-    }
+   public final boolean isLoadedByLoader() {
+      String cl = this.getClass().getClassLoader().getClass().getName();
+      return cl.startsWith("br.com.coreplugins.loader");
+   }
 
-    public final String getVersion() {
-        return description.getVersion();
-    }
+   @SuppressWarnings("unchecked") public static <T extends ProductPlugin> T getPlugin(Class<T> type) {
+      T p = (T) INSTANCES.get(type);
+      if (p == null) {
+         throw new IllegalStateException(type.getName() + " nÃ£o estÃ¡ carregado");
+      } else {
+         return p;
+      }
+   }
 
-    public final PluginDescriptionFile getDescription() {
-        return description;
-    }
+   public FileConfiguration getConfig() {
+      if (this.config == null) {
+         this.reloadConfig();
+      }
 
-    public final boolean isEnabled() {
-        return enabled;
-    }
+      return this.config;
+   }
 
-    /**
-     * Comando declarado em {@code commands:} do plugin.yml do produto. O loader já o registrou
-     * com o loader como dono; defina o executor aqui. Retorna {@code null} se não foi declarado.
-     */
-    public final PluginCommand getCommand(String name) {
-        return commands.get(name.toLowerCase(Locale.ROOT));
-    }
-
-    /**
-     * Registra um listener com o loader como dono e guarda a referência para que ele seja
-     * removido se a licença for revogada em tempo de execução.
-     */
-    public final void registerEvents(Listener listener) {
-        Bukkit.getPluginManager().registerEvents(listener, loader);
-        listeners.add(listener);
-    }
-
-    /** {@code true} se esta classe foi carregada pelo loader (e não solta em plugins/). */
-    public final boolean isLoadedByLoader() {
-        String cl = getClass().getClassLoader().getClass().getName();
-        return cl.startsWith(LOADER_CLASSLOADER_PREFIX);
-    }
-
-    @SuppressWarnings("unchecked")
-    public static <T extends ProductPlugin> T getPlugin(Class<T> type) {
-        ProductPlugin p = INSTANCES.get(type);
-        if (p == null) {
-            throw new IllegalStateException(type.getName() + " não está carregado");
-        }
-        return (T) p;
-    }
-
-    // ------------------------------------------------------------------ config.yml e resources
-
-    public FileConfiguration getConfig() {
-        if (config == null) {
-            reloadConfig();
-        }
-        return config;
-    }
-
-    public void reloadConfig() {
-        configFile = new File(dataFolder, "config.yml");
-        config = YamlConfiguration.loadConfiguration(configFile);
-        InputStream def = getResource("config.yml");
-        if (def != null) {
+   public void reloadConfig() {
+      this.configFile = new File(this.dataFolder, "config.yml");
+      this.config = YamlConfiguration.loadConfiguration(this.configFile);
+      InputStream def = this.getResource("config.yml");
+      if (def != null) {
+         try {
+            this.config.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(def, StandardCharsets.UTF_8)));
+         } finally {
             try {
-                config.setDefaults(YamlConfiguration.loadConfiguration(new InputStreamReader(def, StandardCharsets.UTF_8)));
-            } finally {
-                try {
-                    def.close();
-                } catch (IOException ignored) {
-                    // nada a fazer
-                }
+               def.close();
+            } catch (IOException var8) {
             }
-        }
-    }
 
-    public void saveConfig() {
-        try {
-            getConfig().save(configFile);
-        } catch (IOException e) {
-            logger.log(Level.SEVERE, "Não foi possível salvar " + configFile, e);
-        }
-    }
+         }
+      }
 
-    public void saveDefaultConfig() {
-        if (!new File(dataFolder, "config.yml").exists()) {
-            saveResource("config.yml", false);
-        }
-    }
+   }
 
-    /** Resource dentro do jar do produto (o loader serve o jar da memória). */
-    public InputStream getResource(String path) {
-        return getClass().getClassLoader().getResourceAsStream(path);
-    }
+   public void saveConfig() {
+      try {
+         this.getConfig().save(this.configFile);
+      } catch (IOException e) {
+         this.logger.log(Level.SEVERE, "NÃ£o foi possÃ­vel salvar " + this.configFile, e);
+      }
 
-    public void saveResource(String path, boolean replace) {
-        if (path == null || path.isEmpty()) {
-            throw new IllegalArgumentException("path vazio");
-        }
-        path = path.replace('\\', '/');
-        File out = new File(dataFolder, path);
-        // evita sair da pasta de dados com "../"
-        try {
-            if (!out.getCanonicalPath().startsWith(dataFolder.getCanonicalPath() + File.separator)) {
-                throw new IllegalArgumentException("path fora da pasta de dados: " + path);
+   }
+
+   public void saveDefaultConfig() {
+      if (!(new File(this.dataFolder, "config.yml")).exists()) {
+         this.saveResource("config.yml", false);
+      }
+
+   }
+
+   public InputStream getResource(String path) {
+      return this.getClass().getClassLoader().getResourceAsStream(path);
+   }
+
+   public void saveResource(String path, boolean replace) {
+      if (path != null && !path.isEmpty()) {
+         path = path.replace('\\', '/');
+         File out = new File(this.dataFolder, path);
+
+         try {
+            if (!out.getCanonicalPath().startsWith(this.dataFolder.getCanonicalPath() + File.separator)) {
+               throw new IllegalArgumentException("path fora da pasta de dados: " + path);
             }
-        } catch (IOException e) {
+         } catch (IOException e) {
             throw new IllegalArgumentException(e);
-        }
-        if (out.exists() && !replace) {
-            return;
-        }
-        InputStream in = getResource(path);
-        if (in == null) {
-            throw new IllegalArgumentException("Resource '" + path + "' não existe no jar do produto");
-        }
-        File parent = out.getParentFile();
-        if (parent != null && !parent.exists() && !parent.mkdirs()) {
-            throw new IllegalStateException("Não foi possível criar " + parent);
-        }
-        try {
-            OutputStream os = new FileOutputStream(out);
-            try {
-                byte[] buf = new byte[8192];
-                int n;
-                while ((n = in.read(buf)) > 0) {
-                    os.write(buf, 0, n);
-                }
-            } finally {
-                os.close();
-                in.close();
+         }
+
+         if (!out.exists() || replace) {
+            InputStream in = this.getResource(path);
+            if (in == null) {
+               throw new IllegalArgumentException("Resource '" + path + "' nÃ£o existe no jar do produto");
+            } else {
+               File parent = out.getParentFile();
+               if (parent != null && !parent.exists() && !parent.mkdirs()) {
+                  throw new IllegalStateException("NÃ£o foi possÃ­vel criar " + parent);
+               } else {
+                  try {
+                     OutputStream os = new FileOutputStream(out);
+
+                     try {
+                        byte[] buf = new byte[8192];
+
+                        int n;
+                        while((n = in.read(buf)) > 0) {
+                           os.write(buf, 0, n);
+                        }
+                     } finally {
+                        os.close();
+                        in.close();
+                     }
+                  } catch (IOException e) {
+                     this.logger.log(Level.SEVERE, "NÃ£o foi possÃ­vel salvar " + out, e);
+                  }
+
+               }
             }
-        } catch (IOException e) {
-            logger.log(Level.SEVERE, "Não foi possível salvar " + out, e);
-        }
-    }
+         }
+      } else {
+         throw new IllegalArgumentException("path vazio");
+      }
+   }
 
-    // ------------------------------------------------------------------ logger
-
-    /** O servidor já mostra o nome do logger como prefixo ("[Exemplo]"), então não se soma outro. */
-    private static final class ProductLogger extends Logger {
-        ProductLogger(String name, Logger parent) {
-            super(name, null);
-            setParent(parent);
-            setLevel(Level.ALL);
-        }
-    }
+   private static final class ProductLogger extends Logger {
+      ProductLogger(String name, Logger parent) {
+         super(name, (String)null);
+         this.setParent(parent);
+         this.setLevel(Level.ALL);
+      }
+   }
 }

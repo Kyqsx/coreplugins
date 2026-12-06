@@ -31,3 +31,15 @@ export const parsePluginRoute = (path: string): string | null => {
   if (!match) return null;
   try { return decodeURIComponent(match[1]); } catch { return match[1]; }
 };
+
+/** "/reset-senha/<token>" -> token (link de "esqueci minha senha" vindo do e-mail); página própria, não modal. */
+export const parseResetRoute = (path: string): string | null => {
+  const match = /^\/reset-senha\/(.+)$/.exec(path);
+  return match ? match[1] : null;
+};
+
+/** "/confirmar-email/<token>" -> token (link de confirmação de e-mail do cadastro); página própria, não modal. */
+export const parseVerifyRoute = (path: string): string | null => {
+  const match = /^\/confirmar-email\/(.+)$/.exec(path);
+  return match ? match[1] : null;
+};

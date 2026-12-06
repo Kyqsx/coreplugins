@@ -44,8 +44,18 @@ pay:
   block-offline: false
 
 top:
-  # Quantas posições mostrar (1 a 50)
+  # Quantas posições mostrar (1 a 50). A GUI mostra 14 por página, com botões de voltar/avançar.
   size: 10
+  # true = /<comando> top abre uma GUI (só para jogadores; o console sempre vê no chat)
+  # false = mostra o TOP no chat, usando top-header e top-line em messages
+  gui: true
+  # Mostrar a cabeça de cada jogador na GUI (false = usa um item simples)
+  gui-heads: true
+  # Título da GUI (máx. 32 caracteres) e item de cada posição. Placeholders: {pos} {player} {amount} {unit}
+  gui-title: '&8TOP &7» &8CASH'
+  gui-name: '&e&l{pos}º &f{player}'
+  gui-lore:
+    - ' &8• &7Saldo: &a{amount} {unit}'
 
 # Placeholders: {amount} {unit} {player} {pos} {time} {command}
 messages:
@@ -61,7 +71,7 @@ messages:
   delay: '&cAguarde {time}s para usar este comando novamente.'
   error: '&cNão foi possível concluir a operação.'
   force-update: '&aVocê forçou a atualização do TOP.'
-  balance: '&6&lCASH &7▶ &fVocê possui &a{amount} {unit}&f.'
+  balance: '&aVocê possui &f{amount} &a{unit}.'
   balance-target: '&aO jogador &7{player}&a possui &f{amount} {unit}&a.'
   set: '&aVocê definiu os cash de &7{player}&a para &f{amount} {unit}&a.'
   add: '&aVocê adicionou &f{amount} {unit}&a para &7{player}&a.'

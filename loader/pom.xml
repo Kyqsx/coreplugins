@@ -18,6 +18,17 @@
         <!-- Compila contra a API mais antiga suportada: se o código usar algo que não existe na 1.8, o build falha.
              Em servidores mais novos o mesmo jar roda normalmente (o Bukkit mantém compatibilidade retroativa). -->
         <spigot.version>1.8.8-R0.1-SNAPSHOT</spigot.version>
+
+        <!-- Assinatura (jarsigner) do corePlugins.jar final — achado A-02 do pentest: hoje a supply chain não tem
+             assinatura de código, só o hash conferido no protocolo de licença. Build normal (mvn clean package)
+             continua sem assinar (jarsigner.skip=true por padrão); só o release assina, com:
+               mvn -pl loader -am clean package -Djarsigner.skip=false \
+                   -Djarsigner.keystore=/caminho/para/release.p12 -Djarsigner.storepass=... -Djarsigner.alias=...
+             Veja release/gerar-keystore.sh e a seção "Verificando a integridade do corePlugins.jar" no README. -->
+        <jarsigner.skip>true</jarsigner.skip>
+        <jarsigner.keystore></jarsigner.keystore>
+        <jarsigner.storepass></jarsigner.storepass>
+        <jarsigner.alias>coreplugins-release</jarsigner.alias>
     </properties>
 
     <dependencies>
@@ -100,6 +111,31 @@
                         </configuration>
                     </execution>
                 </executions>
+            </plugin>
+            <plugin>
+                <!-- Assina o corePlugins.jar (já com shade aplicado, mesma phase=package, depois do shade acima:
+                     plugins da mesma phase rodam na ordem declarada no pom). Sem keystore (jarsigner.skip=true,
+                     o padrão), este plugin não faz nada — build normal não muda. -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-jarsigner-plugin</artifactId>
+                <version>3.1.0</version>
+                <executions>
+                    <execution>
+                        <id>sign-coreplugins-jar</id>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>sign</goal>
+                        </goals>
+                    </execution>
+                </executions>
+                <configuration>
+                    <skip>${jarsigner.skip}</skip>
+                    <keystore>${jarsigner.keystore}</keystore>
+                    <alias>${jarsigner.alias}</alias>
+                    <storepass>${jarsigner.storepass}</storepass>
+                    <removeExistingSignatures>true</removeExistingSignatures>
+                    <errorWhenNotSigned>true</errorWhenNotSigned>
+                </configuration>
             </plugin>
         </plugins>
     </build>

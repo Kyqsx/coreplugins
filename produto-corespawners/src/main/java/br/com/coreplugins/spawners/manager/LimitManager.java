@@ -1,71 +1,59 @@
 package br.com.coreplugins.spawners.manager;
 
 import br.com.coreplugins.spawners.SpawnersProduct;
+import java.util.Locale;
+import java.util.UUID;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 
-import java.util.Locale;
-
-/**
- * Limite de geradores por jogador.
- * <ul>
- *   <li>{@code corespawners.limit.<N>}: limite N (vale o maior que o jogador tiver; dê a um grupo no LuckPerms).</li>
- *   <li>{@code corespawners.limit.0}, {@code corespawners.limit.unlimited}, {@code corespawners.limit.*} e
- *       {@code corespawners.limit.bypass}: sem limite.</li>
- *   <li>Sem nenhuma dessas permissões vale {@code limits.default} do config.yml (0 = ilimitado).</li>
- * </ul>
- */
 public final class LimitManager {
+   public static final String PREFIX = "corespawners.limit.";
+   private final SpawnersProduct plugin;
 
-    public static final String PREFIX = "corespawners.limit.";
+   public LimitManager(SpawnersProduct plugin) {
+      this.plugin = plugin;
+   }
 
-    private final SpawnersProduct plugin;
+   public long limitOf(Player p) {
+      if (p.hasPermission("corespawners.limit.bypass")) {
+         return 0L;
+      } else {
+         boolean found = false;
+         long best = 0L;
 
-    public LimitManager(SpawnersProduct plugin) {
-        this.plugin = plugin;
-    }
+         for(PermissionAttachmentInfo info : p.getEffectivePermissions()) {
+            if (info.getValue()) {
+               String perm = info.getPermission().toLowerCase(Locale.ROOT);
+               if (perm.startsWith("corespawners.limit.")) {
+                  String tail = perm.substring("corespawners.limit.".length());
+                  if (tail.equals("unlimited") || tail.equals("*")) {
+                     return 0L;
+                  }
 
-    /** Limite do jogador; 0 = ilimitado. */
-    public long limitOf(Player p) {
-        if (p.hasPermission(PREFIX + "bypass")) {
-            return 0L;
-        }
-        boolean found = false;
-        long best = 0L;
-        for (PermissionAttachmentInfo info : p.getEffectivePermissions()) {
-            if (!info.getValue()) {
-                continue;
+                  try {
+                     long n = Long.parseLong(tail);
+                     if (n <= 0L) {
+                        return 0L;
+                     }
+
+                     found = true;
+                     best = Math.max(best, n);
+                  } catch (NumberFormatException var11) {
+                  }
+               }
             }
-            String perm = info.getPermission().toLowerCase(Locale.ROOT);
-            if (!perm.startsWith(PREFIX)) {
-                continue;
-            }
-            String tail = perm.substring(PREFIX.length());
-            if (tail.equals("unlimited") || tail.equals("*")) {
-                return 0L;
-            }
-            try {
-                long n = Long.parseLong(tail);
-                if (n <= 0L) {
-                    return 0L;
-                }
-                found = true;
-                best = Math.max(best, n);
-            } catch (NumberFormatException ignored) {
-                // corespawners.limit.bypass e afins: não são números
-            }
-        }
-        return found ? best : Math.max(0L, plugin.getConfig().getLong("limits.default", 0L));
-    }
+         }
 
-    /** STACK (padrão): conta a soma dos stacks. BLOCKS: conta os blocos de gerador. */
-    public boolean countStacks() {
-        return !"BLOCKS".equalsIgnoreCase(plugin.getConfig().getString("limits.count", "STACK"));
-    }
+         return found ? best : Math.max(0L, this.plugin.getConfig().getLong("limits.default", 0L));
+      }
+   }
 
-    /** Quanto o jogador já usa do limite, no modo configurado. */
-    public long used(java.util.UUID owner) {
-        long[] t = plugin.spawners().totalsOf(owner);
-        return countStacks() ? t[0] : t[1];
-    }
+   public boolean countStacks() {
+      return !"BLOCKS".equalsIgnoreCase(this.plugin.getConfig().getString("limits.count", "STACK"));
+   }
+
+   public long used(UUID owner) {
+      long[] t = this.plugin.spawners().totalsOf(owner);
+      return this.countStacks() ? t[0] : t[1];
+   }
 }

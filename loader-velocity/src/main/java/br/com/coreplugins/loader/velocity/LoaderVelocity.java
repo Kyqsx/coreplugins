@@ -6,135 +6,125 @@ import br.com.coreplugins.loader.LoaderPlatform;
 import com.google.inject.Inject;
 import com.velocitypowered.api.command.CommandMeta;
 import com.velocitypowered.api.event.Subscribe;
+import com.velocitypowered.api.event.command.CommandExecuteEvent;
+import com.velocitypowered.api.event.command.CommandExecuteEvent.CommandResult;
 import com.velocitypowered.api.event.proxy.ProxyInitializeEvent;
 import com.velocitypowered.api.event.proxy.ProxyShutdownEvent;
 import com.velocitypowered.api.plugin.Plugin;
 import com.velocitypowered.api.plugin.annotation.DataDirectory;
+import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.ProxyServer;
 import com.velocitypowered.api.scheduler.ScheduledTask;
-import org.slf4j.Logger;
-
 import java.io.File;
 import java.nio.file.Path;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
+import org.slf4j.Logger;
 
-/**
- * O plugin que o Velocity enxerga. Autentica o IP:porta do proxy no license-server e carrega os produtos liberados
- * (que estendem {@code VelocityProductPlugin}) a partir da memória.
- */
 @Plugin(
-        id = "coreplugins",
-        name = "corePlugins",
-        // Informativo (vai no User-Agent e no /coreplugins). Mantenha igual à <version> do pom.xml raiz.
-        version = "1.0.0",
-        description = "Loader da CorePlugins. Autentica o IP:porta e carrega os produtos.",
-        authors = {"CorePlugins"}
+   id = "coreplugins",
+   name = "corePlugins",
+   version = "1.0.0",
+   description = "Loader da CorePlugins. Autentica o IP:porta e carrega os produtos.",
+   authors = {"CorePlugins"}
 )
 public final class LoaderVelocity implements LoaderPlatform {
+   static final String VERSION = "1.0.0";
+   private final ProxyServer server;
+   private final Logger logger;
+   private final Path dataDirectory;
+   private LoaderCore core;
 
-    static final String VERSION = "1.0.0";
+   @Inject
+   public LoaderVelocity(ProxyServer server, Logger logger, @DataDirectory Path dataDirectory) {
+      this.server = server;
+      this.logger = logger;
+      this.dataDirectory = dataDirectory;
+   }
 
-    private final ProxyServer server;
-    private final Logger logger;
-    private final Path dataDirectory;
+   @Subscribe
+   public void onProxyInitialization(ProxyInitializeEvent event) {
+      VelocityProductManager products = new VelocityProductManager(this, this.server, this.dataDirectory.getParent().toFile());
+      this.core = new LoaderCore(this, products);
+      if (!this.core.init()) {
+         this.core = null;
+      } else {
+         CommandMeta meta = this.server.getCommandManager().metaBuilder("coreplugins").aliases(new String[]{"cpl"}).plugin(this).build();
+         this.server.getCommandManager().register(meta, new LoaderCommand(this.core));
+         this.core.start();
+      }
+   }
 
-    private LoaderCore core;
+   @Subscribe
+   public void onCommand(CommandExecuteEvent event) {
+      if (event.getCommandSource() instanceof Player) {
+         String line = event.getCommand().trim();
+         int space = line.indexOf(32);
+         String label = (space < 0 ? line : line.substring(0, space)).toLowerCase(Locale.ROOT);
+         if (label.equals("coreplugins") || label.equals("cpl")) {
+            event.setResult(CommandResult.forwardToServer());
+         }
 
-    @Inject
-    public LoaderVelocity(ProxyServer server, Logger logger, @DataDirectory Path dataDirectory) {
-        this.server = server;
-        this.logger = logger;
-        this.dataDirectory = dataDirectory;
-    }
+      }
+   }
 
-    @Subscribe
-    public void onProxyInitialization(ProxyInitializeEvent event) {
-        // plugins/coreplugins/ -> os produtos ficam ao lado, em plugins/<Nome>/
-        VelocityProductManager products = new VelocityProductManager(this, server, dataDirectory.getParent().toFile());
-        core = new LoaderCore(this, products);
-        if (!core.init()) {
-            core = null; // o motivo já está no console; o loader fica parado
-            return;
-        }
-        CommandMeta meta = server.getCommandManager().metaBuilder("coreplugins").aliases("cpl").plugin(this).build();
-        server.getCommandManager().register(meta, new LoaderCommand(core));
-        core.start();
-    }
+   @Subscribe
+   public void onProxyShutdown(ProxyShutdownEvent event) {
+      if (this.core != null) {
+         this.core.stop();
+      }
 
-    @Subscribe
-    public void onProxyShutdown(ProxyShutdownEvent event) {
-        if (core != null) {
-            core.stop();
-        }
-    }
+   }
 
-    // ------------------------------------------------------------------ LoaderPlatform
+   public String id() {
+      return "velocity";
+   }
 
-    @Override
-    public String id() {
-        return "velocity";
-    }
+   public String loaderVersion() {
+      return "1.0.0";
+   }
 
-    @Override
-    public String loaderVersion() {
-        return VERSION;
-    }
+   public int port() {
+      return this.server.getBoundAddress().getPort();
+   }
 
-    /** Porta em que o Velocity escuta (a que os jogadores usam). */
-    @Override
-    public int port() {
-        return server.getBoundAddress().getPort();
-    }
+   public File stateDir() {
+      return this.dataDirectory.toFile();
+   }
 
-    @Override
-    public File stateDir() {
-        return dataDirectory.toFile();
-    }
+   public void info(String message) {
+      this.logger.info(message);
+   }
 
-    @Override
-    public void info(String message) {
-        logger.info(message);
-    }
+   public void warn(String message) {
+      this.logger.warn(message);
+   }
 
-    @Override
-    public void warn(String message) {
-        logger.warn(message);
-    }
+   public void severe(String message) {
+      this.logger.error(message);
+   }
 
-    @Override
-    public void severe(String message) {
-        logger.error(message);
-    }
+   public void runAsync(Runnable task) {
+      this.server.getScheduler().buildTask(this, task).schedule();
+   }
 
-    @Override
-    public void runAsync(Runnable task) {
-        server.getScheduler().buildTask(this, task).schedule();
-    }
+   public Cancellable runLater(Runnable task, long delaySeconds) {
+      return wrap(this.server.getScheduler().buildTask(this, task).delay(delaySeconds, TimeUnit.SECONDS).schedule());
+   }
 
-    @Override
-    public Cancellable runLater(Runnable task, long delaySeconds) {
-        return wrap(server.getScheduler().buildTask(this, task).delay(delaySeconds, TimeUnit.SECONDS).schedule());
-    }
+   public Cancellable runRepeatingAsync(Runnable task, long periodSeconds) {
+      return wrap(this.server.getScheduler().buildTask(this, task).delay(periodSeconds, TimeUnit.SECONDS).repeat(periodSeconds, TimeUnit.SECONDS).schedule());
+   }
 
-    @Override
-    public Cancellable runRepeatingAsync(Runnable task, long periodSeconds) {
-        return wrap(server.getScheduler().buildTask(this, task)
-                .delay(periodSeconds, TimeUnit.SECONDS)
-                .repeat(periodSeconds, TimeUnit.SECONDS)
-                .schedule());
-    }
+   public void shutdown() {
+      this.server.shutdown();
+   }
 
-    @Override
-    public void shutdown() {
-        server.shutdown();
-    }
-
-    private static Cancellable wrap(final ScheduledTask task) {
-        return new Cancellable() {
-            @Override
-            public void cancel() {
-                task.cancel();
-            }
-        };
-    }
+   private static Cancellable wrap(final ScheduledTask task) {
+      return new Cancellable() {
+         public void cancel() {
+            task.cancel();
+         }
+      };
+   }
 }

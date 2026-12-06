@@ -18,6 +18,23 @@ top-refresh-minutes: 10
 # Economia exposta ao Vault (para plugins de loja, rankup, etc.). Use o nome do arquivo em economies/ (sem .yml).
 vault-currency: coins
 
+# Cabeças personalizadas nos botões do menu de edição de uma economia (/economies). Cada chave aceita a URL da
+# textura (textures.minecraft.net), só o hash dela ou o valor base64 (minecraft-heads). Vazio = item normal.
+menu-heads:
+  info: ''             # item do topo (nome da economia)
+  name: 'http://textures.minecraft.net/texture/1a2e6edb31749ac09547a2fb930ecbedb14d14cd78996c9fb51ab7d399c734ee'  # Nome (singular) e Nome (plural)
+  format: ''           # Formato dos valores
+  initial-balance: ''  # Saldo inicial
+  command: ''          # Comando
+  aliases: ''          # Apelidos do comando
+  delay: ''            # Intervalo entre usos
+  pay-min: ''          # Valor mínimo por pagamento
+  top-size: ''         # Tamanho do TOP
+  vault: ''            # Economia do Vault
+  back: ''             # Voltar
+  toggle-on: ''        # botões liga/desliga quando LIGADO (pagamentos, bloquear offline, TOP em GUI)
+  toggle-off: ''       # botões liga/desliga quando DESLIGADO
+
 # Sufixos do formato LETTER, em ordem crescente (cada um vale 1000x o anterior).
 # Também são aceitos ao digitar valores: 10k, 2.5M, 1B...
 suffixes: [K, M, B, T, Q, QQ, S, SS, OC, N, D]

@@ -1,6 +1,6 @@
 name: coreEconomias
 main: br.com.coreplugins.economias.EconomiasProduct
-version: ${project.version}
+version: 1.0.0
 api-version: "1.13"
 authors: [CorePlugins]
 description: Multi economias para servidores de rankup

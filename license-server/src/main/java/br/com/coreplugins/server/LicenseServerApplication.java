@@ -9,7 +9,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 @SpringBootApplication
 @EnableConfigurationProperties({LicenseProperties.class, StoreProperties.class})
 public class LicenseServerApplication {
-    public static void main(String[] args) {
-        SpringApplication.run(LicenseServerApplication.class, args);
-    }
+   public static void main(String[] args) {
+      SpringApplication.run(LicenseServerApplication.class, args);
+   }
 }

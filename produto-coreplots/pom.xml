@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>br.com.coreplugins</groupId>
+    <artifactId>coreplugins</artifactId>
+    <version>1.0.0</version>
+  </parent>
+
+  <artifactId>produto-coreplots</artifactId>
+  <name>corePlots</name>
+
+  <properties>
+    <!-- corePlots usa a API moderna de geração de mundo (1.18+), por isso Spigot 1.20.4 e Java 17.
+         O loader continua Java 8; um produto Java 17 só carrega em servidor Java 17+ (o 1.20.4 já exige). -->
+    <maven.compiler.release>17</maven.compiler.release>
+    <spigot.version>1.20.4-R0.1-SNAPSHOT</spigot.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>org.spigotmc</groupId>
+      <artifactId>spigot-api</artifactId>
+    </dependency>
+    <!-- provided: o loader já traz a API. NUNCA faça shade dela. -->
+    <dependency>
+      <groupId>br.com.coreplugins</groupId>
+      <artifactId>coreplugins-api</artifactId>
+      <scope>provided</scope>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+        <includes><include>plugin.yml</include></includes>
+      </resource>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>false</filtering>
+        <excludes><exclude>plugin.yml</exclude></excludes>
+      </resource>
+    </resources>
+  </build>
+</project>

@@ -1,4 +1,4 @@
-export interface CatalogItem { id: string; name: string; description: string | null; category: string | null; command: string | null; priceCents: number; version: string; images: number[]; youtubeId: string | null }
+export interface CatalogItem { id: string; name: string; description: string | null; category: string | null; command: string | null; priceCents: number; version: string; images: number[]; youtubeId: string | null; mcVersions: string | null }
 export interface Session { token: string; id: number; name: string; email: string }
 export interface OrderItem { productId: string; name: string; priceCents: number }
 export interface Order {
@@ -15,7 +15,7 @@ export interface WalletView { balanceCents: number; transactions: WalletTx[] }
 export interface Me { id: number; name: string; email: string; balanceCents: number }
 export interface Grant { productId: string; expiresAt: string | null; version: string | null }
 export interface VersionView { version: string; createdAt: string }
-export interface LibraryItem extends Omit<CatalogItem, 'images' | 'youtubeId'> { images?: number[]; versions: VersionView[] }
+export interface LibraryItem extends Omit<CatalogItem, 'images' | 'youtubeId' | 'mcVersions'> { images?: number[]; versions: VersionView[] }
 /** version vazia/null = acompanhar a mais recente */
 export interface Selection { productId: string; version: string | null }
 export interface CheckinView { enabled: boolean; claimedToday: boolean; streak: number; dayInCycle: number; rewardsCents: number[]; todayRewardCents: number }
@@ -28,6 +28,8 @@ export interface BugReport { id: number; title: string; description: string; pro
 export const BUG_STATUS: Record<BugStatus, string> = { OPEN: 'Aberto', IN_REVIEW: 'Em análise', RESOLVED: 'Resolvido', REJECTED: 'Não é um bug' };
 export const BUG_PLATFORM: Record<string, string> = { bukkit: 'Spigot / Paper', bungee: 'BungeeCord', velocity: 'Velocity', site: 'Site / loja' };
 export const BUG_LIMITS = { files: 5, fileBytes: 5 * 1024 * 1024, totalBytes: 15 * 1024 * 1024, accept: '.png,.jpg,.jpeg,.gif,.webp,.log,.txt' };
+export type AnnouncementKind = 'COUPON' | 'SOON' | 'LAUNCH' | 'NOTICE';
+export interface Announcement { id: number; kind: AnnouncementKind; message: string; couponCode: string | null; linkLabel: string | null; linkUrl: string | null }
 export interface ReviewItem { id: number; authorName: string; rating: number; comment: string | null; adminReply: string | null; adminReplyAt: string | null; createdAt: string; updatedAt: string }
 /** `distribution`: quantidade por nota, de 1 a 5 estrelas (índice 0 = 1 estrela). */
 export interface ReviewsView { average: number; count: number; distribution: number[]; items: ReviewItem[] }
@@ -50,7 +52,8 @@ export function setSession(s: Session | null) {
 }
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) { super(message); }
+  /** `code`: texto curto do servidor para reagir sem depender da mensagem (ex.: 'captcha_required'). */
+  constructor(public status: number, message: string, public code?: string) { super(message); }
 }
 
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
@@ -70,15 +73,21 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   if (!res.ok) {
     if (res.status === 401 && s) { setSession(null); window.dispatchEvent(new Event('coreplugins-logout')); }
     const msg = (data as { error?: string } | null)?.error ?? 'Erro inesperado (' + res.status + ').';
-    throw new ApiError(res.status, msg);
+    throw new ApiError(res.status, msg, (data as { code?: string } | null)?.code);
   }
   return data as T;
 }
 
 export const api = {
   catalog: () => call<CatalogItem[]>('GET', '/catalog'),
-  register: (name: string, email: string, password: string) => call<Session>('POST', '/auth/register', { name, email, password }),
-  login: (email: string, password: string) => call<Session>('POST', '/auth/login', { email, password }),
+  announcements: () => call<Announcement[]>('GET', '/announcements'),
+  register: (name: string, email: string, password: string) => call<{ verificationRequired: boolean; email: string }>('POST', '/auth/register', { name, email, password }),
+  resendVerification: (email: string) => call<{ ok: boolean; message: string }>('POST', '/auth/resend-verification', { email }),
+  verifyEmail: (token: string) => call<{ ok: boolean }>('POST', '/auth/verify-email', { token }),
+  login: (email: string, password: string, captchaToken?: string) => call<Session>('POST', '/auth/login', { email, password, captchaToken }),
+  forgotPassword: (email: string) => call<{ ok: boolean; message: string }>('POST', '/auth/forgot-password', { email }),
+  resetPassword: (token: string, newPassword: string) => call<Session>('POST', '/auth/reset-password', { token, newPassword }),
+  captchaConfig: () => call<{ enabled: boolean; siteKey?: string }>('GET', '/auth/captcha'),
   // Revoga no servidor todos os tokens da conta; chame ANTES de apagar a sessão local (o token sai dela).
   logout: () => call<{ ok: boolean }>('POST', '/logout'),
   me: () => call<Me>('GET', '/me'),
@@ -93,7 +102,7 @@ export const api = {
   library: () => call<LibraryItem[]>('GET', '/library'),
   servers: () => call<ServerView[]>('GET', '/servers'),
   createServer: (ip: string, port: number, label: string) => call<ServerView>('POST', '/servers', { ip, port, label }),
-  changeAddress: (id: number, ip: string, port: number) => call<ServerView>('PUT', '/servers/' + id + '/address', { ip, port }),
+  changeAddress: (id: number, ip: string, port: number, label: string) => call<ServerView>('PUT', '/servers/' + id + '/address', { ip, port, label }),
   setProducts: (id: number, products: Selection[]) => call<ServerView>('PUT', '/servers/' + id + '/products', { products }),
   deleteServer: (id: number) => call<void>('DELETE', '/servers/' + id),
   checkin: () => call<CheckinView>('GET', '/checkin'),

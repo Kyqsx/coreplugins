@@ -1,17 +1,20 @@
 import { useCallback, useEffect, useState } from 'react';
 import { brl, BUG_PLATFORM, BUG_STATUS, REVIEW_MAX_COMMENT } from './api';
 import { Stars } from './components/Reviews';
+import { useCaptcha } from './components/Turnstile';
+import type { CaptchaConfig } from './components/Turnstile';
 import type { BugStatus, ServerView } from './api';
 
 // ---------- API de administração (login de admin + 2FA; sessão Bearer curta, só na aba, em sessionStorage) ----------
-interface AProduct { id: string; name: string; description: string | null; active: boolean; latestVersion: string | null; priceCents: number; category: string | null; command: string | null; youtubeId: string | null }
+interface AProduct { id: string; name: string; description: string | null; active: boolean; latestVersion: string | null; priceCents: number; category: string | null; command: string | null; youtubeId: string | null; mcVersions: string | null }
 interface AImage { id: number; position: number; contentType: string; sizeBytes: number }
 interface AVersion { id: number; productId: string; version: string; sha256: string; sizeBytes: number; createdAt: string; changelog: string | null; platforms?: string }
 interface ALoader { available: boolean; sizeBytes: number; sha256: string | null; updatedAt: string | null; source: 'database' | 'disk' | null }
 interface ACheckin { enabled: boolean; rewardsCents: number[]; resetOnMiss: boolean }
-interface ACustomer { id: number; name: string; email: string; createdAt: string; balanceCents: number }
+interface ACustomer { id: number; name: string; email: string; createdAt: string; balanceCents: number; role: string; emailVerified: boolean }
 interface AOrder { id: number; customerId: number; customerEmail: string; status: string; totalCents: number; createdAt: string; paidAt: string | null; items: string[]; kind: string; discountCents: number; bonusCents: number; couponCode: string | null; paidWithBalance: boolean; balanceCents: number }
 interface ACoupon { id: number; code: string; kind: 'DISCOUNT' | 'DEPOSIT_BONUS'; valueType: 'PERCENT' | 'FIXED'; value: number; minCents: number; capCents: number | null; maxUses: number | null; maxUsesPerCustomer: number | null; usedCount: number; expiresAt: string | null; active: boolean; createdAt: string }
+interface AAnnouncement { id: number; kind: 'COUPON' | 'SOON' | 'LAUNCH' | 'NOTICE'; message: string; couponCode: string | null; linkLabel: string | null; linkUrl: string | null; startsAt: string | null; endsAt: string | null; active: boolean; live: boolean; createdAt: string }
 interface AEntitlement { customerId: number; productId: string; createdAt: string }
 interface ABug { id: number; customerId: number; customerName: string; customerEmail: string; title: string; description: string; productId: string | null; productName: string | null; platform: string | null; status: BugStatus; adminNote: string | null; createdAt: string; updatedAt: string; attachments: { id: number; fileName: string; contentType: string; sizeBytes: number }[] }
 interface AReview { id: number; productId: string; productName: string; customerId: number; customerName: string; customerEmail: string; rating: number; comment: string | null; hidden: boolean; adminReply: string | null; adminReplyAt: string | null; createdAt: string; updatedAt: string }
@@ -29,7 +32,14 @@ const getSession = (): AdminSession | null => {
 const setSession = (s: AdminSession | null) => { try { if (s) sessionStorage.setItem(SESSION_KEY, JSON.stringify(s)); else sessionStorage.removeItem(SESSION_KEY); } catch { /* sem storage */ } };
 try { sessionStorage.removeItem('coreplugins.admintoken'); } catch { /* o ADMIN_TOKEN antigo não é mais usado: apaga o que sobrou na aba */ }
 
-class AdminError extends Error { constructor(public status: number, m: string) { super(m); } }
+class AdminError extends Error { constructor(public status: number, m: string, public code?: string) { super(m); } }
+
+/** Chave pública do CAPTCHA (rota pública da loja, fora de /api/admin). */
+const captchaConfig = async (): Promise<CaptchaConfig> => {
+  const r = await fetch('/api/store/auth/captcha');
+  if (!r.ok) throw new Error('captcha');
+  return await r.json() as CaptchaConfig;
+};
 
 async function acall<T>(method: string, path: string, body?: unknown, form?: FormData): Promise<T> {
   const headers: Record<string, string> = {};
@@ -43,13 +53,13 @@ async function acall<T>(method: string, path: string, body?: unknown, form?: For
   let data: unknown = null;
   try { data = await res.json(); } catch { /* sem corpo */ }
   if (!res.ok) {
-    const d = data as { error?: string; message?: string } | null;
+    const d = data as { error?: string; message?: string; code?: string } | null;
     const isLogin = path === '/auth/login' || path === '/auth/verify';
     if (res.status === 401 && !isLogin) { setSession(null); window.dispatchEvent(new Event(LOGOUT_EVENT)); }
     const text = res.status === 401 && !isLogin ? 'Sessão expirada. Entre novamente.'
       : res.status === 429 ? 'Muitas tentativas. Aguarde alguns minutos.'
       : d?.error && d.error !== 'Bad Request' ? d.error : d?.message || 'Erro (' + res.status + ').';
-    throw new AdminError(res.status, text);
+    throw new AdminError(res.status, text, d?.code);
   }
   return data as T;
 }
@@ -86,8 +96,8 @@ const MAX_IMGS = 10;
 const fmtSize = (b: number) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
 
 // ---------- página ----------
-type Tab = 'resumo' | 'produtos' | 'pedidos' | 'clientes' | 'cupons' | 'checkin' | 'servidores' | 'avaliacoes' | 'bugs';
-const TABS: [Tab, string][] = [['resumo', 'Resumo'], ['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['cupons', 'Cupons'], ['checkin', 'Check-in'], ['servidores', 'Servidores'], ['avaliacoes', 'Avaliações'], ['bugs', 'Bugs']];
+type Tab = 'resumo' | 'produtos' | 'pedidos' | 'clientes' | 'cupons' | 'anuncios' | 'checkin' | 'servidores' | 'avaliacoes' | 'bugs';
+const TABS: [Tab, string][] = [['resumo', 'Resumo'], ['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['cupons', 'Cupons'], ['anuncios', 'Anúncios'], ['checkin', 'Check-in'], ['servidores', 'Servidores'], ['avaliacoes', 'Avaliações'], ['bugs', 'Bugs']];
 
 export function AdminPage() {
   const [authed, setAuthed] = useState(false);
@@ -123,6 +133,7 @@ export function AdminPage() {
       {tab === 'pedidos' && <Orders />}
       {tab === 'clientes' && <Customers />}
       {tab === 'cupons' && <Coupons />}
+      {tab === 'anuncios' && <Announcements />}
       {tab === 'checkin' && <CheckinAdmin />}
       {tab === 'servidores' && <Servers />}
       {tab === 'avaliacoes' && <ReviewsAdmin />}
@@ -140,6 +151,7 @@ function AdminLogin({ onDone }: { onDone: () => void }) {
   const [enroll, setEnroll] = useState<{ secret: string; uri: string } | null>(null);
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
+  const cap = useCaptcha(captchaConfig); // só aparece depois de falhas de login
 
   const handle = (r: AuthResult) => {
     if (r.step === 'done' && r.token && r.expiresAt) {
@@ -155,8 +167,12 @@ function AdminLogin({ onDone }: { onDone: () => void }) {
 
   const submitCred = async (e: React.FormEvent) => {
     e.preventDefault(); setErr(''); setBusy(true);
-    try { handle(await acall<AuthResult>('POST', '/auth/login', { email: email.trim(), password })); }
-    catch (x) { setErr(emsg(x)); }
+    try { handle(await acall<AuthResult>('POST', '/auth/login', { email: email.trim(), password, captchaToken: cap.needed ? cap.token : undefined })); }
+    catch (x) {
+      setErr(emsg(x));
+      if (x instanceof AdminError && x.code === 'captcha_required') void cap.require();
+      else if (cap.needed) cap.refresh(); // o token valia uma vez só
+    }
     finally { setBusy(false); }
   };
   const submitCode = async (e: React.FormEvent) => {
@@ -175,8 +191,9 @@ function AdminLogin({ onDone }: { onDone: () => void }) {
       <form className="form" onSubmit={submitCred}>
         <label className="f">E-mail<input type="email" value={email} onChange={e => setEmail(e.target.value)} autoComplete="username" required /></label>
         <label className="f">Senha<input type="password" value={password} onChange={e => setPassword(e.target.value)} autoComplete="current-password" required /></label>
+        {cap.widget}
         {err && <p className="notice bad" role="alert">{err}</p>}
-        <button className="btn primary" disabled={busy}>Continuar</button>
+        <button className="btn primary" disabled={busy || (cap.needed && !cap.token)}>Continuar</button>
         <p className="muted">Conta de administrador. A sessão dura 1 hora e fica só nesta aba do navegador.</p>
       </form>
     </div>
@@ -351,7 +368,7 @@ function ProductEditor({ product, onChanged }: { product: AProduct; onChanged: (
   const versions = useLoad<AVersion[]>('/products/' + product.id + '/versions', []);
   const images = useLoad<AImage[]>('/products/' + product.id + '/images', []);
   const [yt, setYt] = useState(product.youtubeId ? 'https://youtu.be/' + product.youtubeId : '');
-  const [f, setF] = useState({ name: product.name, description: product.description ?? '', price: (product.priceCents / 100).toFixed(2).replace('.', ','), category: product.category ?? '', command: product.command ?? '' });
+  const [f, setF] = useState({ name: product.name, description: product.description ?? '', price: (product.priceCents / 100).toFixed(2).replace('.', ','), category: product.category ?? '', command: product.command ?? '', mcVersions: product.mcVersions ?? '' });
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [ver, setVer] = useState('');
@@ -375,7 +392,7 @@ function ProductEditor({ product, onChanged }: { product: AProduct; onChanged: (
   const save = () => {
     const cents = parseBRL(f.price);
     if (cents === null) { setNote({ ok: false, t: 'Preço inválido. Exemplo: 29,90' }); return; }
-    run(() => acall('PUT', '/products/' + product.id, { name: f.name, description: f.description, priceCents: cents, category: f.category, command: f.command }), 'Produto salvo.');
+    run(() => acall('PUT', '/products/' + product.id, { name: f.name, description: f.description, priceCents: cents, category: f.category, command: f.command, mcVersions: f.mcVersions }), 'Produto salvo.');
   };
   const saveVideo = () => run(() => acall('PUT', '/products/' + product.id, { youtubeUrl: yt.trim() }), yt.trim() ? 'Vídeo salvo.' : 'Vídeo removido.');
   const pickImages = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -449,6 +466,7 @@ function ProductEditor({ product, onChanged }: { product: AProduct; onChanged: (
         <label className="f" style={{ flex: '1 1 120px' }}>Comando<input type="text" value={f.command} onChange={set('command')} /></label>
       </div>
       <label className="f">Descrição<input type="text" value={f.description} onChange={set('description')} maxLength={1000} /></label>
+      <label className="f">Versões compatíveis do Minecraft (separe por vírgula)<input type="text" value={f.mcVersions} onChange={set('mcVersions')} maxLength={200} placeholder="1.8, 1.12, 1.16, 1.20" /></label>
       <div className="row">
         <button className="btn primary" disabled={busy} onClick={save}>Salvar</button>
         <button className="btn" disabled={busy} onClick={() => run(() => acall('PUT', '/products/' + product.id, { active: !product.active }), product.active ? 'Produto ocultado da loja.' : 'Produto à venda.')}>
@@ -565,45 +583,102 @@ function CheckinAdmin() {
     catch (x) { setNote({ ok: false, t: emsg(x) }); }
     finally { setBusy(false); }
   };
+  const rewards = cfg.data?.rewardsCents ?? [];
 
   return (
-    <form className="stack" onSubmit={save}>
-      <h3>Check-in diário</h3>
-      <p className="muted">O cliente resgata uma vez por dia (o dia vira à meia-noite, horário de Brasília) e o prêmio entra no saldo da carteira. O valor de cada dia vale para o N-º dia seguido; depois do último, a sequência de prêmios recomeça no dia 1. Vem desligado até você ativar aqui.</p>
+    <div className="stack admin-checkin">
       {cfg.err && <p className="notice bad" role="alert">{cfg.err}</p>}
-      <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />Check-in ativado</label>
-      <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={resetOnMiss} onChange={e => setResetOnMiss(e.target.checked)} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} />Faltar um dia zera a sequência (desmarcado: ela só para de crescer e continua de onde parou)</label>
-      <div className="row">
-        {days.map((d, i) => (
-          <label className="f" key={i} style={{ flex: '0 1 110px' }}>Dia {i + 1} (R$)
-            <input type="text" inputMode="decimal" value={d} onChange={e => setDays(ds => ds.map((x, j) => (j === i ? e.target.value : x)))} />
-          </label>
-        ))}
-      </div>
-      <div className="row">
-        <button type="button" className="btn small" disabled={days.length >= 31} onClick={() => setDays(ds => [...ds, '0,10'])}>+ Dia</button>
-        <button type="button" className="btn small" disabled={days.length <= 1} onClick={() => setDays(ds => ds.slice(0, -1))}>− Dia</button>
-        <span className="muted">{days.length} {days.length === 1 ? 'dia' : 'dias'} (máx. 31) · cada prêmio de R$ 0,00 a R$ 500,00</span>
-      </div>
-      <div><button className="btn primary" disabled={busy || !cfg.ready}>{busy ? 'Salvando…' : 'Salvar'}</button></div>
       {note && <p className={'notice' + (note.ok ? '' : ' bad')} role={note.ok ? 'status' : 'alert'}>{note.t}</p>}
-    </form>
+      <section className="cta admin-checkin-summary" aria-label="Resumo do check-in">
+        <img className="cta-isle" src="/art/coins.svg" alt="" />
+        <div>
+          <span className="kicker-sm">Check-in diário</span>
+          <span className="balance-amount">{cfg.ready ? (cfg.data?.enabled ? 'Ativado' : 'Desativado') : '…'}</span>
+          <p className="muted">O prêmio diário é creditado diretamente na carteira do cliente.</p>
+        </div>
+        <div className="admin-order-stats">
+          <div><span className="tag">Dias na sequência</span><strong>{cfg.ready ? rewards.length : '…'}</strong></div>
+          <div><span className="tag">Prêmios totais</span><strong>{cfg.ready ? brl(rewards.reduce((sum, amount) => sum + amount, 0)) : '…'}</strong></div>
+          <div><span className="tag">Zera ao faltar</span><strong>{cfg.ready ? (cfg.data?.resetOnMiss ? 'Sim' : 'Não') : '…'}</strong></div>
+        </div>
+      </section>
+      <section className="card admin-checkin-card">
+        <header className="cart-group-head"><h3><i className="fa-solid fa-calendar-check" aria-hidden="true" />Configuração do check-in</h3></header>
+        <form className="stack" onSubmit={save}>
+          <p className="muted">O cliente resgata uma vez por dia (o dia vira à meia-noite, horário de Brasília). O valor de cada dia vale para o N-º dia seguido; depois do último, a sequência de prêmios recomeça no dia 1.</p>
+          <label className="row admin-checkin-option"><input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />Check-in ativado</label>
+          <label className="row admin-checkin-option"><input type="checkbox" checked={resetOnMiss} onChange={e => setResetOnMiss(e.target.checked)} />Faltar um dia zera a sequência (desmarcado: ela só para de crescer e continua de onde parou)</label>
+          <div className="admin-checkin-days">
+            {days.map((d, i) => (
+              <label className="f" key={i}>Dia {i + 1} (R$)
+                <input type="text" inputMode="decimal" value={d} onChange={e => setDays(ds => ds.map((x, j) => (j === i ? e.target.value : x)))} />
+              </label>
+            ))}
+          </div>
+          <div className="row admin-checkin-actions">
+            <button type="button" className="btn small" disabled={days.length >= 31} onClick={() => setDays(ds => [...ds, '0,10'])}><i className="fa-solid fa-plus" aria-hidden="true" /> Dia</button>
+            <button type="button" className="btn small" disabled={days.length <= 1} onClick={() => setDays(ds => ds.slice(0, -1))}><i className="fa-solid fa-minus" aria-hidden="true" /> Dia</button>
+            <span className="muted">{days.length} {days.length === 1 ? 'dia' : 'dias'} (máx. 31) · cada prêmio de R$ 0,00 a R$ 500,00</span>
+          </div>
+          <div><button className="btn primary" disabled={busy || !cfg.ready}><i className="fa-solid fa-floppy-disk" aria-hidden="true" /> {busy ? 'Salvando…' : 'Salvar configuração'}</button></div>
+        </form>
+      </section>
+    </div>
   );
 }
 
 function Orders() {
   const { data, err, ready, reload } = useLoad<AOrder[]>('/orders', []);
+  const paid = data.filter(o => o.status === 'PAID');
+  const pending = data.filter(o => o.status === 'PENDING');
+  const revenue = paid.filter(o => !o.paidWithBalance).reduce((sum, o) => sum + o.totalCents, 0);
+
   return (
-    <div className="stack">
-      <div className="row between"><h3>Pedidos</h3><button className="btn small" onClick={reload}>Atualizar</button></div>
+    <div className="stack admin-orders">
+      <div className="row between">
+        <h3>Pedidos</h3>
+        <button className="btn small" onClick={reload}><i className="fa-solid fa-arrows-rotate" aria-hidden="true" /> Atualizar</button>
+      </div>
       {err && <p className="notice bad" role="alert">{err}</p>}
-      {ready && data.length === 0 && <p className="muted">Nenhum pedido ainda.</p>}
-      {data.length > 0 && <div className="scroll"><table>
-        <thead><tr><th>#</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Status</th><th>Criado</th><th>Pago</th></tr></thead>
-        <tbody>{data.map(o => (
-          <tr key={o.id}><td>#{o.id}</td><td>{o.customerEmail}</td><td>{o.items.join(', ')}{o.couponCode ? <><br /><span className="muted">cupom {o.couponCode}{o.discountCents > 0 ? ' (− ' + brl(o.discountCents) + ')' : ''}{o.bonusCents > 0 ? ' (+ ' + brl(o.bonusCents) + ' de bônus)' : ''}</span></> : null}</td><td>{brl(o.totalCents)}{o.paidWithBalance ? <><br /><span className="muted">pago com saldo</span></> : o.balanceCents > 0 ? <><br /><span className="muted">+ {brl(o.balanceCents)} em saldo</span></> : null}</td>
-            <td><span className={'status ' + o.status}>{STATUS[o.status] ?? o.status}</span></td><td>{fmtDate(o.createdAt)}</td><td>{fmtDate(o.paidAt)}</td></tr>))}</tbody>
-      </table></div>}
+      <section className="cta admin-orders-summary" aria-label="Resumo dos pedidos">
+        <img className="cta-isle" src="/art/coins.svg" alt="" />
+        <div>
+          <span className="kicker-sm">Receita recebida</span>
+          <span className="balance-amount">{ready ? brl(revenue) : '…'}</span>
+          <p className="muted">Pagamento recebido em PIX, sem contar compras pagas com saldo.</p>
+        </div>
+        <div className="admin-order-stats">
+          <div><span className="tag">Pedidos</span><strong>{ready ? data.length : '…'}</strong></div>
+          <div><span className="tag">Pagos</span><strong>{ready ? paid.length : '…'}</strong></div>
+          <div><span className="tag">Aguardando</span><strong>{ready ? pending.length : '…'}</strong></div>
+        </div>
+      </section>
+      <section className="card admin-orders-card">
+        <header className="cart-group-head">
+          <h3><i className="fa-solid fa-list" aria-hidden="true" />Histórico de pedidos</h3>
+        </header>
+        {ready && data.length === 0 && <p className="muted">Nenhum pedido ainda.</p>}
+        {data.length > 0 && <div className="scroll"><table className="transactions-table admin-orders-table">
+          <thead><tr><th>Pedido</th><th>Cliente</th><th>Itens</th><th>Total</th><th>Status</th><th>Criado</th><th>Pago</th></tr></thead>
+          <tbody>{data.map(o => (
+            <tr key={o.id}>
+              <td><strong>#{o.id}</strong>{o.kind === 'DEPOSIT' && <small className="order-items">Depósito de saldo</small>}</td>
+              <td title={o.customerEmail}>{o.customerEmail}</td>
+              <td title={o.items.join(', ')}>
+                {o.items.join(', ') || '—'}
+                {o.couponCode ? <small className="order-items">cupom {o.couponCode}{o.discountCents > 0 ? ' (− ' + brl(o.discountCents) + ')' : ''}{o.bonusCents > 0 ? ' (+ ' + brl(o.bonusCents) + ' de bônus)' : ''}</small> : null}
+              </td>
+              <td className="price">
+                {brl(o.totalCents)}
+                {o.paidWithBalance ? <small className="order-items">pago com saldo</small> : o.balanceCents > 0 ? <small className="order-items">+ {brl(o.balanceCents)} em saldo</small> : null}
+              </td>
+              <td><span className={'status ' + o.status}>{STATUS[o.status] ?? o.status}</span></td>
+              <td title={fmtDate(o.createdAt)}>{fmtDate(o.createdAt)}</td>
+              <td title={fmtDate(o.paidAt)}>{fmtDate(o.paidAt)}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>}
+      </section>
     </div>
   );
 }
@@ -615,29 +690,50 @@ function ReviewsAdmin() {
   const products = useLoad<AProduct[]>('/products', []);
   const qs = [productId && 'productId=' + encodeURIComponent(productId), visibility && 'visibility=' + visibility].filter(Boolean).join('&');
   const { data, err, ready, reload } = useLoad<AReview[]>('/reviews' + (qs ? '?' + qs : ''), []);
+  const publicCount = data.filter(review => !review.hidden).length;
+  const repliedCount = data.filter(review => !!review.adminReply).length;
   return (
-    <div className="stack">
-      <div className="row between">
-        <h3>Avaliações dos plugins</h3>
-        <span className="row">
-          <select value={productId} onChange={e => setProductId(e.target.value)} aria-label="Filtrar por plugin">
-            <option value="">Todos os plugins</option>
-            {products.data.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-          </select>
-          <select value={visibility} onChange={e => setVisibility(e.target.value)} aria-label="Filtrar por visibilidade">
-            <option value="">Todas</option>
-            <option value="visible">Públicas</option>
-            <option value="hidden">Ocultas</option>
-          </select>
-          <button className="btn small" onClick={reload}>Atualizar</button>
-        </span>
-      </div>
+    <div className="stack admin-reviews">
       {err && <p className="notice bad" role="alert">{err}</p>}
-      {ready && !err && data.length === 0 && <p className="muted">Nenhuma avaliação{qs ? ' com esse filtro' : ' ainda'}.</p>}
-      {data.length > 0 && <div className="scroll"><table>
+      <section className="cta admin-reviews-summary" aria-label="Resumo das avaliações">
+        <img className="cta-isle" src="/art/island-big.svg" alt="" />
+        <div>
+          <span className="kicker-sm">Avaliações encontradas</span>
+          <span className="balance-amount">{ready ? data.length : '…'}</span>
+          <p className="muted">Modere comentários e acompanhe as respostas públicas.</p>
+        </div>
+        <div className="admin-order-stats">
+          <div><span className="tag">Públicas</span><strong>{ready ? publicCount : '…'}</strong></div>
+          <div><span className="tag">Ocultas</span><strong>{ready ? data.length - publicCount : '…'}</strong></div>
+          <div><span className="tag">Respondidas</span><strong>{ready ? repliedCount : '…'}</strong></div>
+        </div>
+      </section>
+      <section className="card admin-reviews-card">
+        <header className="cart-group-head admin-moderation-head">
+          <h3><i className="fa-solid fa-star" aria-hidden="true" />Avaliações dos plugins</h3>
+          <div className="admin-moderation-filters">
+            <label><span className="sr-only">Filtrar por plugin</span>
+              <select value={productId} onChange={e => setProductId(e.target.value)}>
+                <option value="">Todos os plugins</option>
+                {products.data.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </label>
+            <label><span className="sr-only">Filtrar por visibilidade</span>
+              <select value={visibility} onChange={e => setVisibility(e.target.value)}>
+                <option value="">Todas</option>
+                <option value="visible">Públicas</option>
+                <option value="hidden">Ocultas</option>
+              </select>
+            </label>
+            <button className="btn small" onClick={reload}><i className="fa-solid fa-arrows-rotate" aria-hidden="true" /> Atualizar</button>
+          </div>
+        </header>
+        {ready && !err && data.length === 0 && <p className="muted admin-moderation-empty">Nenhuma avaliação{qs ? ' com esse filtro' : ' ainda'}.</p>}
+        {data.length > 0 && <div className="scroll"><table className="transactions-table admin-reviews-table">
         <thead><tr><th>Plugin</th><th>Cliente</th><th>Nota</th><th>Comentário</th><th>Estado</th><th>Enviada</th><th /></tr></thead>
         <tbody>{data.map(r => <ReviewRow key={r.id + ':' + r.updatedAt + ':' + r.hidden + ':' + (r.adminReply ?? '')} review={r} reload={reload} />)}</tbody>
       </table></div>}
+      </section>
     </div>
   );
 }
@@ -694,24 +790,43 @@ function ReviewRow({ review, reload }: { review: AReview; reload: () => void }) 
 function Bugs() {
   const [filter, setFilter] = useState('');
   const { data, err, ready, reload } = useLoad<ABug[]>('/bugs' + (filter ? '?status=' + filter : ''), []);
+  const attachedCount = data.filter(bug => bug.attachments.length > 0).length;
+  const respondedCount = data.filter(bug => !!bug.adminNote).length;
   return (
-    <div className="stack">
-      <div className="row between">
-        <h3>Reports de bug</h3>
-        <span className="row">
-          <select value={filter} onChange={e => setFilter(e.target.value)} aria-label="Filtrar por status">
-            <option value="">Todos</option>
-            {(Object.keys(BUG_STATUS) as BugStatus[]).map(k => <option key={k} value={k}>{BUG_STATUS[k]}</option>)}
-          </select>
-          <button className="btn small" onClick={reload}>Atualizar</button>
-        </span>
-      </div>
+    <div className="stack admin-bugs">
       {err && <p className="notice bad" role="alert">{err}</p>}
-      {ready && !err && data.length === 0 && <p className="muted">Nenhum report{filter ? ' com esse status' : ' ainda'}.</p>}
-      {data.length > 0 && <div className="scroll"><table>
+      <section className="cta admin-bugs-summary" aria-label="Resumo dos reports">
+        <img className="cta-isle" src="/art/island-big.svg" alt="" />
+        <div>
+          <span className="kicker-sm">Reports encontrados</span>
+          <span className="balance-amount">{ready ? data.length : '…'}</span>
+          <p className="muted">Acompanhe os relatos, anexos e respostas enviadas aos clientes.</p>
+        </div>
+        <div className="admin-order-stats">
+          <div><span className="tag">Com anexos</span><strong>{ready ? attachedCount : '…'}</strong></div>
+          <div><span className="tag">Com resposta</span><strong>{ready ? respondedCount : '…'}</strong></div>
+          <div><span className="tag">Em análise</span><strong>{ready ? data.filter(bug => bug.status === 'IN_REVIEW').length : '…'}</strong></div>
+        </div>
+      </section>
+      <section className="card admin-bugs-card">
+        <header className="cart-group-head admin-moderation-head">
+          <h3><i className="fa-solid fa-bug" aria-hidden="true" />Reports de bug</h3>
+          <div className="admin-moderation-filters">
+            <label><span className="sr-only">Filtrar por status</span>
+              <select value={filter} onChange={e => setFilter(e.target.value)}>
+                <option value="">Todos os status</option>
+                {(Object.keys(BUG_STATUS) as BugStatus[]).map(k => <option key={k} value={k}>{BUG_STATUS[k]}</option>)}
+              </select>
+            </label>
+            <button className="btn small" onClick={reload}><i className="fa-solid fa-arrows-rotate" aria-hidden="true" /> Atualizar</button>
+          </div>
+        </header>
+        {ready && !err && data.length === 0 && <p className="muted admin-moderation-empty">Nenhum report{filter ? ' com esse status' : ' ainda'}.</p>}
+        {data.length > 0 && <div className="scroll"><table className="transactions-table admin-bugs-table">
         <thead><tr><th>#</th><th>Cliente</th><th>Título</th><th>Plugin</th><th>Status</th><th>Enviado</th><th /></tr></thead>
         <tbody>{data.map(b => <BugRow key={b.id + ':' + b.updatedAt} bug={b} reload={reload} />)}</tbody>
       </table></div>}
+      </section>
     </div>
   );
 }
@@ -810,20 +925,118 @@ function Customers() {
       setAdj({ ...adj, [c.id]: '' }); customers.reload();
     } catch (x) { setNote({ ok: false, t: emsg(x) }); }
   };
+
+  // ---- criar / editar / derrubar sessões / excluir
+  const [q, setQ] = useState('');
+  const [nf, setNf] = useState({ name: '', email: '' });
+  const [creating, setCreating] = useState(false);
+  const [editId, setEditId] = useState<number | null>(null);
+  const [ef, setEf] = useState({ name: '', email: '', emailVerified: true });
+  const [saving, setSaving] = useState(false);
+
+  const create = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCreating(true); setNote(null);
+    try {
+      await acall('POST', '/customers', { name: nf.name, email: nf.email });
+      setNote({ ok: true, t: 'Cliente criado. Ele ainda não tem senha: peça para usar "Esqueci minha senha" no login do site.' });
+      setNf({ name: '', email: '' }); customers.reload();
+    } catch (x) { setNote({ ok: false, t: emsg(x) }); }
+    finally { setCreating(false); }
+  };
+  const startEdit = (c: ACustomer) => { setEditId(c.id); setEf({ name: c.name, email: c.email, emailVerified: c.emailVerified }); setNote(null); };
+  const save = async (c: ACustomer) => {
+    setSaving(true); setNote(null);
+    try {
+      await acall('PUT', '/customers/' + c.id, ef);
+      setNote({ ok: true, t: 'Cliente #' + c.id + ' atualizado.' });
+      setEditId(null); customers.reload();
+    } catch (x) { setNote({ ok: false, t: emsg(x) }); }
+    finally { setSaving(false); }
+  };
+  const kick = async (c: ACustomer) => {
+    if (!window.confirm('Derrubar todas as sessões de ' + c.email + '?\n\nEle precisará entrar de novo em todos os navegadores. A senha não muda.')) return;
+    try { await acall('POST', '/customers/' + c.id + '/revoke-sessions'); setNote({ ok: true, t: 'Sessões de ' + c.email + ' derrubadas.' }); }
+    catch (x) { setNote({ ok: false, t: emsg(x) }); }
+  };
+  const remove = async (c: ACustomer) => {
+    const typed = window.prompt('EXCLUIR ' + c.name + ' (' + c.email + ')?\n\nIsso apaga a conta, os servidores, os plugins liberados, as avaliações, os bugs e os check-ins dele' + (c.balanceCents > 0 ? ', e o saldo de ' + brl(c.balanceCents) + ' é perdido' : '') + '. Pedidos e extrato ficam como histórico. Não dá para desfazer.\n\nPara confirmar, digite o e-mail do cliente:', '');
+    if (typed === null) return;
+    if (typed.trim().toLowerCase() !== c.email.toLowerCase()) { setNote({ ok: false, t: 'E-mail digitado não confere. Nada foi excluído.' }); return; }
+    try {
+      await acall('DELETE', '/customers/' + c.id);
+      setNote({ ok: true, t: 'Cliente ' + c.email + ' excluído.' });
+      customers.reload(); ents.reload(); servers.reload();
+    } catch (x) { setNote({ ok: false, t: emsg(x) }); }
+  };
+
+  const term = q.trim().toLowerCase();
+  const shown = customers.data.filter(c => !term || c.name.toLowerCase().includes(term) || c.email.toLowerCase().includes(term) || String(c.id) === term);
   const err = customers.err || ents.err || products.err || servers.err;
+  const totalBalance = customers.data.reduce((sum, c) => sum + c.balanceCents, 0);
   return (
-    <div className="stack">
-      <h3>Clientes</h3>
+    <div className="stack admin-customers">
+      <div className="row between">
+        <h3>Clientes</h3>
+      </div>
       {err && <p className="notice bad" role="alert">{err}</p>}
       {note && <p className={'notice' + (note.ok ? '' : ' bad')} role={note.ok ? 'status' : 'alert'}>{note.t}</p>}
-      {customers.ready && customers.data.length === 0 && <p className="muted">Nenhum cliente ainda.</p>}
-      {customers.data.length > 0 && <div className="scroll"><table>
-        <thead><tr><th>#</th><th>Cliente</th><th>Plugins</th><th>Servidores</th><th>Saldo</th><th>Liberar plugin (cortesia)</th></tr></thead>
-        <tbody>{customers.data.map(c => {
+      <section className="cta admin-customers-summary" aria-label="Resumo dos clientes">
+        <img className="cta-isle" src="/art/coins.svg" alt="" />
+        <div>
+          <span className="kicker-sm">Saldo em contas</span>
+          <span className="balance-amount">{customers.ready ? brl(totalBalance) : '…'}</span>
+          <p className="muted">Saldo disponível para compras dentro da loja.</p>
+        </div>
+        <div className="admin-order-stats">
+          <div><span className="tag">Clientes</span><strong>{customers.ready ? customers.data.length : '…'}</strong></div>
+          <div><span className="tag">Confirmados</span><strong>{customers.ready ? customers.data.filter(c => c.emailVerified).length : '…'}</strong></div>
+          <div><span className="tag">Pendentes</span><strong>{customers.ready ? customers.data.filter(c => !c.emailVerified).length : '…'}</strong></div>
+        </div>
+      </section>
+
+      <section className="side-box admin-create-customer">
+        <h3>Novo cliente</h3>
+        <form className="admin-create-form" onSubmit={create}>
+          <label className="f">Nome<input type="text" value={nf.name} onChange={e => setNf({ ...nf, name: e.target.value })} required minLength={2} maxLength={80} /></label>
+          <label className="f">E-mail<input type="email" value={nf.email} onChange={e => setNf({ ...nf, email: e.target.value })} required /></label>
+          <button className="btn primary" disabled={creating}><i className="fa-solid fa-user-plus" aria-hidden="true" /> {creating ? 'Criando…' : 'Novo cliente'}</button>
+        </form>
+      </section>
+
+      <section className="card admin-customers-card">
+        <header className="cart-group-head">
+          <h3><i className="fa-solid fa-users" aria-hidden="true" />Lista de clientes</h3>
+          <label className="admin-customer-search">
+            <span className="sr-only">Buscar clientes</span>
+            <i className="fa-solid fa-magnifying-glass" aria-hidden="true" />
+            <input type="search" placeholder="nome, e-mail ou #" value={q} onChange={e => setQ(e.target.value)} />
+          </label>
+        </header>
+        {customers.ready && customers.data.length === 0 && <p className="muted">Nenhum cliente ainda.</p>}
+        {customers.ready && customers.data.length > 0 && shown.length === 0 && <p className="muted">Nenhum cliente encontrado.</p>}
+        {shown.length > 0 && <div className="scroll"><table className="transactions-table admin-customers-table">
+        <thead><tr><th>#</th><th>Cliente</th><th>Plugins</th><th>Servidores</th><th>Saldo</th><th>Liberar plugin (cortesia)</th><th>Ações</th></tr></thead>
+        <tbody>{shown.map(c => {
           const mine = ents.data.filter(e => e.customerId === c.id).map(e => e.productId);
+          const isAdm = c.role === 'ADMIN';
           return (
             <tr key={c.id}>
-              <td>{c.id}</td><td>{c.name}<br /><span className="muted">{c.email}</span></td>
+              <td>{c.id}</td>
+              <td>{editId === c.id ? (
+                <div className="stack" style={{ gap: 6 }}>
+                  <input type="text" aria-label="Nome" value={ef.name} onChange={e => setEf({ ...ef, name: e.target.value })} minLength={2} maxLength={80} />
+                  <input type="email" aria-label="E-mail" value={ef.email} onChange={e => setEf({ ...ef, email: e.target.value })} />
+                  <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={ef.emailVerified} onChange={e => setEf({ ...ef, emailVerified: e.target.checked })} /> E-mail confirmado</label>
+                  <div className="row">
+                    <button className="btn small primary" disabled={saving} onClick={() => save(c)}>{saving ? 'Salvando…' : 'Salvar'}</button>
+                    <button className="btn small" disabled={saving} onClick={() => setEditId(null)}>Cancelar</button>
+                  </div>
+                </div>
+              ) : <>
+                {c.name}{isAdm && <> <span className="muted">(admin)</span></>}<br /><span className="muted">{c.email}</span>
+                {!c.emailVerified && <><br /><span className="muted">e-mail não confirmado</span></>}
+              </>}</td>
               <td>{mine.length ? (
                 <div className="ent-list">{mine.map(id => (
                   <span className="ent-chip" key={id}>
@@ -847,9 +1060,15 @@ function Customers() {
                 </select>
                 <button className="btn small" disabled={!pick[c.id]} onClick={() => grant(c)}>Liberar</button>
               </div></td>
+              <td>{isAdm ? <span className="muted">—</span> : <div className="row" style={{ flexWrap: 'nowrap' }}>
+                <button className="icon-btn" title="Editar" aria-label={'Editar ' + c.email} onClick={() => startEdit(c)}><i className="fa-solid fa-pen" aria-hidden="true" /></button>
+                <button className="icon-btn" title="Derrubar sessões" aria-label={'Derrubar sessões de ' + c.email} onClick={() => kick(c)}><i className="fa-solid fa-right-from-bracket" aria-hidden="true" /></button>
+                <button className="icon-btn danger" title="Excluir" aria-label={'Excluir ' + c.email} onClick={() => remove(c)}><i className="fa-solid fa-trash" aria-hidden="true" /></button>
+              </div>}</td>
             </tr>);
         })}</tbody>
       </table></div>}
+      </section>
     </div>
   );
 }
@@ -900,12 +1119,31 @@ function Coupons() {
     try { await acall('DELETE', '/coupons/' + c.id); reload(); }
     catch (x) { setNote({ ok: false, t: emsg(x) }); }
   };
+  const active = data.filter(c => c.active && (!c.expiresAt || new Date(c.expiresAt).getTime() > Date.now()));
+  const expired = data.filter(c => c.expiresAt !== null && new Date(c.expiresAt).getTime() <= Date.now());
+  const uses = data.reduce((sum, c) => sum + c.usedCount, 0);
 
   return (
-    <div className="stack">
+    <div className="stack admin-coupons">
       <h3>Cupons</h3>
-      <form className="card" onSubmit={create} style={{ gap: 12 }}>
-        <h3>Novo cupom</h3>
+      {err && <p className="notice bad" role="alert">{err}</p>}
+      {note && <p className={'notice' + (note.ok ? '' : ' bad')} role={note.ok ? 'status' : 'alert'}>{note.t}</p>}
+      <section className="cta admin-coupons-summary" aria-label="Resumo dos cupons">
+        <img className="cta-isle" src="/art/coins.svg" alt="" />
+        <div>
+          <span className="kicker-sm">Cupons cadastrados</span>
+          <span className="balance-amount">{ready ? data.length : '…'}</span>
+          <p className="muted">Acompanhe validade, disponibilidade e uso dos cupons da loja.</p>
+        </div>
+        <div className="admin-order-stats">
+          <div><span className="tag">Ativos</span><strong>{ready ? active.length : '…'}</strong></div>
+          <div><span className="tag">Utilizações</span><strong>{ready ? uses : '…'}</strong></div>
+          <div><span className="tag">Vencidos</span><strong>{ready ? expired.length : '…'}</strong></div>
+        </div>
+      </section>
+      <section className="side-box admin-coupon-form">
+        <header className="cart-group-head"><h3><i className="fa-solid fa-ticket" aria-hidden="true" />Novo cupom</h3></header>
+        <form className="stack" onSubmit={create}>
         <div className="row" style={{ alignItems: 'flex-end' }}>
           <label className="f">Código<input type="text" value={f.code} onChange={e => set('code', e.target.value)} maxLength={32} placeholder="BEMVINDO10" required style={{ textTransform: 'uppercase' }} /></label>
           <label className="f">Tipo
@@ -931,11 +1169,12 @@ function Coupons() {
         </div>
         <div className="row"><button className="btn primary" disabled={busy}><i className="fa-solid fa-ticket" aria-hidden="true" /> {busy ? 'Criando…' : 'Criar cupom'}</button></div>
         <p className="muted">Desconto: abate o valor da compra (nunca passa do total). Bônus: soma saldo extra ao depósito do cliente. Se você não definir os usos por conta, o cupom vale <b>uma única vez por conta</b>.</p>
-      </form>
-      {err && <p className="notice bad" role="alert">{err}</p>}
-      {note && <p className={'notice' + (note.ok ? '' : ' bad')} role={note.ok ? 'status' : 'alert'}>{note.t}</p>}
+        </form>
+      </section>
       {ready && data.length === 0 && <p className="muted">Nenhum cupom ainda.</p>}
-      {data.length > 0 && <div className="scroll"><table>
+      {data.length > 0 && <section className="card admin-coupons-card">
+        <header className="cart-group-head"><h3><i className="fa-solid fa-list" aria-hidden="true" />Lista de cupons</h3></header>
+        <div className="scroll"><table className="transactions-table admin-coupons-table">
         <thead><tr><th>Código</th><th>Tipo</th><th>Valor</th><th>Mínimo</th><th>Teto</th><th>Usos</th><th>Por conta</th><th>Validade</th><th>Ativo</th><th /></tr></thead>
         <tbody>{data.map(c => {
           const expired = c.expiresAt !== null && new Date(c.expiresAt).getTime() <= Date.now();
@@ -953,7 +1192,138 @@ function Coupons() {
               <td><button className="icon-btn danger" title="Excluir cupom" aria-label={'Excluir cupom ' + c.code} onClick={() => remove(c)}><i className="fa-solid fa-trash" aria-hidden="true" /></button></td>
             </tr>);
         })}</tbody>
-      </table></div>}
+      </table></div>
+      </section>}
+    </div>
+  );
+}
+
+// ---------- anúncios (faixa abaixo do cabeçalho do site) ----------
+const ANN_KIND: Record<AAnnouncement['kind'], string> = { COUPON: 'Cupom', SOON: 'Plugin em breve', LAUNCH: 'Lançamento', NOTICE: 'Aviso' };
+const ANN_EMPTY = { kind: 'COUPON' as AAnnouncement['kind'], message: '', couponCode: '', linkLabel: '', linkUrl: '', starts: '', ends: '' };
+const toLocalInput = (iso: string | null) => { if (!iso) return ''; const t = new Date(iso); t.setMinutes(t.getMinutes() - t.getTimezoneOffset()); return t.toISOString().slice(0, 16); };
+
+function Announcements() {
+  const { data, err, ready, reload } = useLoad<AAnnouncement[]>('/announcements', []);
+  const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
+  const [f, setF] = useState(ANN_EMPTY);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof ANN_EMPTY, v: string) => setF(prev => ({ ...prev, [k]: v }));
+
+  const reset = () => { setF(ANN_EMPTY); setEditing(null); };
+  const edit = (a: AAnnouncement) => {
+    setEditing(a.id); setNote(null);
+    setF({ kind: a.kind, message: a.message, couponCode: a.couponCode ?? '', linkLabel: a.linkLabel ?? '', linkUrl: a.linkUrl ?? '', starts: toLocalInput(a.startsAt), ends: toLocalInput(a.endsAt) });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true); setNote(null);
+    const body = {
+      kind: f.kind, message: f.message, couponCode: f.kind === 'COUPON' ? f.couponCode : null,
+      linkLabel: f.linkLabel, linkUrl: f.linkUrl,
+      startsAt: f.starts ? new Date(f.starts).toISOString() : null, endsAt: f.ends ? new Date(f.ends).toISOString() : null,
+    };
+    try {
+      if (editing !== null) await acall('PUT', '/announcements/' + editing, body); else await acall('POST', '/announcements', body);
+      setNote({ ok: true, t: editing !== null ? 'Anúncio atualizado.' : 'Anúncio criado. Aparece no site em até 1 minuto (cache).' });
+      reset(); reload();
+    } catch (x) { setNote({ ok: false, t: emsg(x) }); }
+    finally { setBusy(false); }
+  };
+  const toggle = async (a: AAnnouncement) => {
+    try { await acall('PUT', '/announcements/' + a.id + '/active', { active: !a.active }); reload(); }
+    catch (x) { setNote({ ok: false, t: emsg(x) }); }
+  };
+  const remove = async (a: AAnnouncement) => {
+    if (!window.confirm('Excluir este anúncio?\n\n"' + a.message + '"\n\nPara só tirar do ar por um tempo, desative em vez de excluir.')) return;
+    try { await acall('DELETE', '/announcements/' + a.id); if (editing === a.id) reset(); reload(); }
+    catch (x) { setNote({ ok: false, t: emsg(x) }); }
+  };
+
+  const status = (a: AAnnouncement) => {
+    if (!a.active) return <span className="status CANCELLED">desligado</span>;
+    if (a.endsAt && new Date(a.endsAt).getTime() <= Date.now()) return <span className="status EXPIRED">encerrado</span>;
+    if (a.startsAt && new Date(a.startsAt).getTime() > Date.now()) return <span className="status PENDING">agendado</span>;
+    return <span className="status PAID">no ar</span>;
+  };
+  const liveCount = data.filter(a => a.live).length;
+  const scheduledCount = data.filter(a => a.active && a.startsAt && new Date(a.startsAt).getTime() > Date.now()).length;
+  const offCount = data.filter(a => !a.active || (!!a.endsAt && new Date(a.endsAt).getTime() <= Date.now())).length;
+
+  return (
+    <div className="stack admin-announcements">
+      <h3>Anúncios</h3>
+      {err && <p className="notice bad" role="alert">{err}</p>}
+      {note && <p className={'notice' + (note.ok ? '' : ' bad')} role={note.ok ? 'status' : 'alert'}>{note.t}</p>}
+      <section className="cta admin-announcements-summary" aria-label="Resumo dos anúncios">
+        <img className="cta-isle" src="/art/island-big.svg" alt="" />
+        <div>
+          <span className="kicker-sm">Anúncios cadastrados</span>
+          <span className="balance-amount">{ready ? data.length : '…'}</span>
+          <p className="muted">Gerencie o que aparece na faixa abaixo do cabeçalho da loja.</p>
+        </div>
+        <div className="admin-order-stats">
+          <div><span className="tag">No ar</span><strong>{ready ? liveCount : '…'}</strong></div>
+          <div><span className="tag">Agendados</span><strong>{ready ? scheduledCount : '…'}</strong></div>
+          <div><span className="tag">Fora do ar</span><strong>{ready ? offCount : '…'}</strong></div>
+        </div>
+      </section>
+      <section className="side-box admin-announcement-form">
+        <header className="cart-group-head"><h3><i className="fa-solid fa-bullhorn" aria-hidden="true" />{editing !== null ? 'Editar anúncio' : 'Novo anúncio'}</h3></header>
+        <form className="stack" onSubmit={save}>
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <label className="f">Tipo
+            <select className="pick-select" value={f.kind} onChange={e => set('kind', e.target.value)}>
+              {(Object.keys(ANN_KIND) as AAnnouncement['kind'][]).map(k => <option key={k} value={k}>{ANN_KIND[k]}</option>)}
+            </select></label>
+          {f.kind === 'COUPON' && <label className="f">Código do cupom<input type="text" value={f.couponCode} onChange={e => set('couponCode', e.target.value)} maxLength={32} placeholder="BEMVINDO10" required style={{ textTransform: 'uppercase', width: 170 }} /></label>}
+          <label className="f" style={{ flex: '1 1 320px' }}>Mensagem ({f.message.length}/200)
+            <input type="text" value={f.message} onChange={e => set('message', e.target.value)} maxLength={200} required
+              placeholder={f.kind === 'COUPON' ? '10% de desconto na primeira compra!' : f.kind === 'SOON' ? 'CoreSpawners 2.0 chega esta semana' : f.kind === 'LAUNCH' ? 'Novo plugin disponível na loja' : 'Manutenção hoje às 23h'} /></label>
+        </div>
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <label className="f">Texto do botão (opcional)<input type="text" value={f.linkLabel} onChange={e => set('linkLabel', e.target.value)} maxLength={40} placeholder="Ver plugin" style={{ width: 170 }} /></label>
+          <label className="f" style={{ flex: '1 1 280px' }}>Link (opcional)<input type="text" value={f.linkUrl} onChange={e => set('linkUrl', e.target.value)} maxLength={300} placeholder="#/plugin/ID  ou  https://..." /></label>
+        </div>
+        <div className="row" style={{ alignItems: 'flex-end' }}>
+          <label className="f">Começa em (opcional)<input type="datetime-local" value={f.starts} onChange={e => set('starts', e.target.value)} /></label>
+          <label className="f">Termina em (opcional)<input type="datetime-local" value={f.ends} onChange={e => set('ends', e.target.value)} /></label>
+          <div className="chips" role="group" aria-label="Duração rápida">
+            {([['24 h', 1], ['7 dias', 7], ['30 dias', 30]] as const).map(([l, d]) => <button type="button" key={l} className="chip" onClick={() => set('ends', inDays(d))}>{l}</button>)}
+            <button type="button" className="chip" onClick={() => { set('starts', ''); set('ends', ''); }}>Sempre</button>
+          </div>
+        </div>
+        <div className="row">
+          <button className="btn primary" disabled={busy}><i className="fa-solid fa-bullhorn" aria-hidden="true" /> {busy ? 'Salvando…' : editing !== null ? 'Salvar alterações' : 'Publicar anúncio'}</button>
+          {editing !== null && <button type="button" className="btn" onClick={reset}>Cancelar edição</button>}
+        </div>
+        <p className="muted">Cupom: o código aparece com botão de copiar (crie o cupom na aba Cupons). O link aceita uma página do site (<code className="cmd">#/</code>…) ou um endereço <code className="cmd">https://</code>. Sem datas, o anúncio fica no ar até você desligar.</p>
+        </form>
+      </section>
+      {ready && data.length === 0 && <p className="muted">Nenhum anúncio ainda.</p>}
+      {data.length > 0 && <section className="card admin-announcements-card">
+        <header className="cart-group-head"><h3><i className="fa-solid fa-list" aria-hidden="true" />Lista de anúncios</h3></header>
+        <div className="scroll"><table className="transactions-table admin-announcements-table">
+        <thead><tr><th>Tipo</th><th>Mensagem</th><th>Link</th><th>Período</th><th>Status</th><th>Ativo</th><th /></tr></thead>
+        <tbody>{data.map(a => (
+          <tr key={a.id}>
+            <td>{ANN_KIND[a.kind]}{a.couponCode && <> <code className="cmd">{a.couponCode}</code></>}</td>
+            <td style={{ maxWidth: 360 }}>{a.message}</td>
+            <td>{a.linkUrl ? <><code className="cmd">{a.linkUrl.length > 28 ? a.linkUrl.slice(0, 28) + '…' : a.linkUrl}</code><br /><span className="muted">{a.linkLabel}</span></> : '—'}</td>
+            <td>{a.startsAt || a.endsAt ? <>{a.startsAt ? fmtDate(a.startsAt) : 'já'}<br />até {a.endsAt ? fmtDate(a.endsAt) : 'sem fim'}</> : 'sempre'}</td>
+            <td>{status(a)}</td>
+            <td><label className="row" style={{ gap: 6, flexWrap: 'nowrap' }}><input type="checkbox" checked={a.active} onChange={() => toggle(a)} style={{ width: 18, height: 18, accentColor: 'var(--accent)' }} aria-label="Anúncio ativo" /></label></td>
+            <td style={{ whiteSpace: 'nowrap' }}>
+              <button className="icon-btn" title="Editar anúncio" aria-label="Editar anúncio" onClick={() => edit(a)}><i className="fa-solid fa-pen" aria-hidden="true" /></button>{' '}
+              <button className="icon-btn danger" title="Excluir anúncio" aria-label="Excluir anúncio" onClick={() => remove(a)}><i className="fa-solid fa-trash" aria-hidden="true" /></button>
+            </td>
+          </tr>))}
+        </tbody>
+      </table></div>
+      </section>}
     </div>
   );
 }
@@ -964,28 +1334,49 @@ function Servers() {
   const customers = useLoad<ACustomer[]>('/customers', []);
   const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
   const email = (id: number) => customers.data.find(c => c.id === id)?.email ?? '#' + id;
+  const active = servers.data.filter(s => s.active);
+  const suspended = servers.data.length - active.length;
 
   const toggle = async (s: ServerView) => {
     try { await acall('POST', '/servers/' + s.id + (s.active ? '/revoke' : '/activate')); setNote({ ok: true, t: s.active ? 'Servidor suspenso. O servidor dele desliga após a carência.' : 'Servidor reativado.' }); servers.reload(); }
     catch (x) { setNote({ ok: false, t: emsg(x) }); }
   };
   return (
-    <div className="stack">
-      <div className="row between"><h3>Servidores</h3><button className="btn small" onClick={servers.reload}>Atualizar</button></div>
+    <div className="stack admin-servers">
+      <div className="row between">
+        <h3>Servidores</h3>
+        <button className="btn small" onClick={servers.reload}><i className="fa-solid fa-arrows-rotate" aria-hidden="true" /> Atualizar</button>
+      </div>
       {(servers.err || customers.err) && <p className="notice bad" role="alert">{servers.err || customers.err}</p>}
       {note && <p className={'notice' + (note.ok ? '' : ' bad')} role={note.ok ? 'status' : 'alert'}>{note.t}</p>}
+      <section className="cta admin-servers-summary" aria-label="Resumo dos servidores">
+        <img className="cta-isle" src="/art/island-big.svg" alt="" />
+        <div>
+          <span className="kicker-sm">Servidores cadastrados</span>
+          <span className="balance-amount">{servers.ready ? servers.data.length : '…'}</span>
+          <p className="muted">Acompanhe conexões e plugins sincronizados em cada servidor.</p>
+        </div>
+        <div className="admin-order-stats">
+          <div><span className="tag">Ativos</span><strong>{servers.ready ? active.length : '…'}</strong></div>
+          <div><span className="tag">Suspensos</span><strong>{servers.ready ? suspended : '…'}</strong></div>
+          <div><span className="tag">Clientes</span><strong>{servers.ready ? new Set(servers.data.map(s => s.customerId)).size : '…'}</strong></div>
+        </div>
+      </section>
       {servers.ready && servers.data.length === 0 && <p className="muted">Nenhum servidor cadastrado.</p>}
-      {servers.data.length > 0 && <div className="scroll"><table>
+      {servers.data.length > 0 && <section className="card admin-servers-card">
+        <header className="cart-group-head"><h3><i className="fa-solid fa-list" aria-hidden="true" />Lista de servidores</h3></header>
+        <div className="scroll"><table className="transactions-table admin-servers-table">
         <thead><tr><th>#</th><th>Cliente</th><th>IP:porta</th><th>Plugins</th><th>Última conexão</th><th>Status</th><th /></tr></thead>
         <tbody>{servers.data.map(s => (
           <tr key={s.id}>
-            <td>{s.id}</td><td>{email(s.customerId)}</td><td className="mono">{s.ip}:{s.port}{s.label ? <><br /><span className="muted">{s.label}</span></> : null}</td>
+            <td><strong>#{s.id}</strong></td><td title={email(s.customerId)}>{email(s.customerId)}</td><td className="mono">{s.ip}:{s.port}{s.label ? <><br /><span className="muted">{s.label}</span></> : null}</td>
             <td>{s.products.length ? s.products.map(p => p.productId + (p.version ? ' ' + p.version : '')).join(', ') : '—'}</td>
-            <td>{fmtDate(s.lastSeenAt)}</td>
+            <td title={fmtDate(s.lastSeenAt)}>{fmtDate(s.lastSeenAt)}</td>
             <td><span className={'status ' + (s.active ? 'PAID' : 'EXPIRED')}>{s.active ? 'Ativo' : 'Suspenso'}</span></td>
-            <td><button className="btn small" onClick={() => toggle(s)}>{s.active ? 'Suspender' : 'Reativar'}</button></td>
+            <td><button className={'btn small' + (s.active ? '' : ' primary')} onClick={() => toggle(s)}><i className={'fa-solid ' + (s.active ? 'fa-pause' : 'fa-play')} aria-hidden="true" /> {s.active ? 'Suspender' : 'Reativar'}</button></td>
           </tr>))}</tbody>
-      </table></div>}
+        </table></div>
+      </section>}
     </div>
   );
 }

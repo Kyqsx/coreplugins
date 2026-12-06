@@ -29,6 +29,16 @@ seção `custom` de `economies.yml` (placeholder do PlaceholderAPI + comandos do
   `true` = vem vazio e só produz depois de clicar nele com o ovo de spawn do mob certo (o ovo é consumido).
 - **Drops** (`general.drops-enabled` global e `drops.enabled` em cada tipo): desligado, os mobs são gerados e
   mortos (com XP), mas nada é armazenado ou vendido e o botão de drops some do menu.
+- **Itens de drop** (coletar e guardar de volta): o botão direito no drop do menu coleta como item. O item tem
+  nome e descrição próprios (`item.name` e `item.lore` em cada drop do `spawners/<tipo>.yml`; sem eles, usa o
+  nome do drop e uma descrição padrão) e uma marca assinada com o tipo de gerador e o drop. Com o menu de drops
+  aberto, clicar no item no próprio inventário guarda de volta no gerador (shift = todos os iguais); depois dá
+  para vendê-lo normalmente. Só vale o item autêntico do mesmo tipo de gerador: bife comum, drop de outro
+  gerador ou item sem a marca são ignorados. Respeita `drops.storage-max`, `collect: true` do drop e as mesmas
+  permissões de coletar (`corespawners.collect` e `collect-permission`). A assinatura usa a chave do arquivo
+  `plugins/<plugin>/drop.key` (criado sozinho): em rede com vários servidores, copie o mesmo `drop.key` para
+  todos, senão um servidor não aceita os itens gerados no outro. Itens coletados antes desta versão não têm a
+  marca e não podem ser guardados.
 - **Boosters** (`boosters.yml`): `DROPS` (mais drops), `SPEED` (geração mais rápida) e `SELL` (venda maior), por
   tempo. Dê com `/spawners booster <jogador> <id>` e o jogador usa clicando com o item em um gerador.
   1 booster de cada tipo por gerador; o menu **Boosters** mostra o que está ativo.
@@ -94,8 +104,11 @@ clique. A mensagem de negação mostra qual permissão falta.
 ## Limitações conhecidas (v1)
 - Não tem missões, limites em item (stack/mobs/drops), partículas, vidro nem mcMMO.
 - A proteção de terreno depende do plugin de terreno cancelar o `BlockPlaceEvent`; não há integração direta com a API de cada um.
-- Cabeças com textura só funcionam em versões cujo `SkullMeta` tem o campo `profile` como `GameProfile`
-  (até a 1.20.x); nas demais vira a cabeça padrão.
+- Cabeças com textura (`texture:<url|hash|base64>` no `menus.yml`) usam a API de perfis do Bukkit (1.18.1+) e,
+  nas versões antigas, o `GameProfile` do authlib. Só aceitam texturas do `textures.minecraft.net`; se a versão
+  não permitir ou o valor for inválido, vira a cabeça padrão.
+- O `menus.yml` já gerado no servidor não é sobrescrito: para ganhar o visual novo, copie o arquivo do jar ou apague
+  o antigo e dê `/coreplugins reload`.
 - Marca de entidades (limpeza após crash) exige 1.11+; em versões antigas as entidades são removidas só ao
   descarregar o chunk/desligar.
 - Não foi compilado nem testado em servidor real.
@@ -112,7 +125,7 @@ Todas já vêm liberadas para todos (`default: true`, exceto `debug` e `limit.by
 | `corespawners.use` | Abrir o menu do gerador (botão direito) |
 | `corespawners.kill` | Matar os mobs |
 | `corespawners.sell` | Vender os drops pelo menu |
-| `corespawners.collect` | Coletar os drops como itens |
+| `corespawners.collect` | Coletar os drops como itens e guardá-los de volta |
 | `corespawners.autosell` | Ligar e usar a venda automática |
 | `corespawners.upgrade` | Comprar upgrades |
 | `corespawners.booster` | Aplicar boosters |

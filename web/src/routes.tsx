@@ -3,7 +3,10 @@ import type { Session } from './api';
 import { AdminPage } from './Admin';
 import { NeedLogin } from './components/NeedLogin';
 import { HomePage } from './pages/HomePage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
+import { VerifyEmailPage } from './pages/VerifyEmailPage';
 import { ClientArea } from './pages/area/ClientArea';
+import { parseResetRoute, parseVerifyRoute } from './router';
 
 /** O que o App entrega para as páginas (carrinho, sessão e abertura dos modais). */
 export interface RouteCtx {
@@ -14,6 +17,8 @@ export interface RouteCtx {
   openAuth: (m: 'login' | 'register') => void;
   /** muda quando um pedido é pago/fechado, para a Área do Cliente recarregar. */
   refreshKey: number;
+  /** chamado quando a página autentica a pessoa sozinha (ex.: link de reset de senha). */
+  onAuthed: (s: Session) => void;
 }
 
 interface Route {
@@ -33,6 +38,14 @@ const ROUTES: Route[] = [
     render: (p, c) => c.session
       ? <ClientArea path={p} refreshKey={c.refreshKey} name={c.session.name} />
       : <NeedLogin openAuth={c.openAuth} />,
+  },
+  {
+    match: p => parseResetRoute(p) !== null,
+    render: (p, c) => <ResetPasswordPage token={parseResetRoute(p) as string} onDone={c.onAuthed} />,
+  },
+  {
+    match: p => parseVerifyRoute(p) !== null,
+    render: (p, c) => <VerifyEmailPage token={parseVerifyRoute(p) as string} openAuth={c.openAuth} />,
   },
 ];
 

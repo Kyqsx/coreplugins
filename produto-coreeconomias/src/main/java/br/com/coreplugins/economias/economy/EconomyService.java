@@ -2,10 +2,10 @@ package br.com.coreplugins.economias.economy;
 
 import br.com.coreplugins.economias.storage.Storage;
 import br.com.coreplugins.economias.sync.RedisSync;
-
 import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
@@ -31,830 +31,883 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
-/**
- * Saldos em memória (resposta imediata ao jogo) com gravação de VARIAÇÕES no banco.
- * <p>
- * Cada operação altera o saldo local na hora e entra numa fila ordenada; uma thread dedicada grava a
- * variação ("saldo = saldo + x") no banco, em transação e com um id que impede aplicar duas vezes.
- * Assim vários servidores no mesmo MySQL nunca sobrescrevem o saldo um do outro. Depois de gravar, o
- * saldo é relido do banco e substitui o do cache (quando não há mais nada pendente daquele jogador).
- * Mudanças vindas de outros servidores chegam por {@link #onRemoteChange(UUID)} (Redis) ou pelo
- * {@link #resyncOnline()} periódico (rede de segurança).
- * <p>
- * Se o banco estiver fora, a fila fica retendo e tentando de novo (nada se perde); ao desligar, o que
- * sobrar é guardado em {@code pending-ops.log} e reenviado no próximo start.
- */
 public final class EconomyService {
+   private static final long OPS_RETENTION_MS = 2592000000L;
+   private final Logger logger;
+   private final Storage storage;
+   private final CurrencyManager currencies;
+   private final File pendingFile;
+   private final Object lock = new Object();
+   private final Map<UUID, Map<String, Double>> cache = new ConcurrentHashMap<>();
+   private final Map<UUID, String> names = new ConcurrentHashMap<>();
+   private final Set<UUID> online = ConcurrentHashMap.newKeySet();
+   private final Set<UUID> namesToSave = ConcurrentHashMap.newKeySet();
+   private final Map<UUID, Integer> pending = new HashMap<>();
+   private final LinkedBlockingDeque<Task> queue = new LinkedBlockingDeque<>();
+   private final AtomicInteger replayRemaining = new AtomicInteger();
+   private final Thread writer;
+   private final List<Debit> unknownDebits = new ArrayList<>();
+   private volatile RedisSync sync;
+   private volatile boolean running = true;
+   private volatile boolean strict;
+   private volatile long debitTimeoutMs = 3000L;
+   private volatile boolean dbHealthy = true;
+   private volatile Task inFlight;
+   private volatile long lastPrune;
+   private long lastHousekeeping;
 
-    private static final long OPS_RETENTION_MS = 30L * 24 * 60 * 60 * 1000;
+   public EconomyService(Logger logger, Storage storage, CurrencyManager currencies, File dataFolder) {
+      this.logger = logger;
+      this.storage = storage;
+      this.currencies = currencies;
+      this.pendingFile = new File(dataFolder, "pending-ops.log");
+      this.replayPendingFile();
+      this.writer = new Thread(new Runnable() {
+         public void run() {
+            EconomyService.this.writerLoop();
+         }
+      }, "coreEconomias-writer");
+      this.writer.setDaemon(true);
+      this.writer.start();
+   }
 
-    public enum Result { OK, INSUFFICIENT, ERROR }
+   public void setSync(RedisSync sync) {
+      this.sync = sync;
+   }
 
-    /** Débito confirmado no banco: quem pediu espera o resultado (com prazo). */
-    private static final class Debit {
-        final String id;
-        final UUID from;
-        final UUID to;
-        final String currency;
-        final double amount;
-        final double def;
-        // tudo abaixo é guardado pelo monitor deste objeto
-        boolean started;
-        boolean cancelled;
-        boolean done;
-        boolean abandoned;
-        Result result = Result.ERROR;
+   public void setStrict(boolean strict, long timeoutMs) {
+      this.strict = strict;
+      this.debitTimeoutMs = Math.max(500L, timeoutMs);
+   }
 
-        Debit(String id, UUID from, UUID to, String currency, double amount, double def) {
-            this.id = id;
-            this.from = from;
-            this.to = to;
-            this.currency = currency;
-            this.amount = amount;
-            this.def = def;
-        }
-    }
+   public boolean isStrict() {
+      return this.strict;
+   }
 
-    /** Item da fila: variações (transação única), pedido de releitura ou débito confirmado. */
-    private static final class Task {
-        final String id;
-        final List<Storage.Op> ops;
-        final UUID refresh;
-        final boolean replayed;
-        final Debit debit;
+   public void load(UUID id, String name) throws SQLException {
+      this.names.put(id, name);
+      this.online.add(id);
+      Map<String, Double> db = this.storage.loadBalances(id);
+      synchronized(this.lock) {
+         if (!this.cache.containsKey(id) || this.pendingCount(id) == 0) {
+            this.cache.put(id, this.fill(db));
+         }
+      }
 
-        Task(String id, List<Storage.Op> ops, UUID refresh, boolean replayed) {
-            this(id, ops, refresh, replayed, null);
-        }
+      if (!this.storage.saveName(id, name)) {
+         this.namesToSave.add(id);
+      }
 
-        Task(String id, List<Storage.Op> ops, UUID refresh, boolean replayed, Debit debit) {
-            this.id = id;
-            this.ops = ops;
-            this.refresh = refresh;
-            this.replayed = replayed;
-            this.debit = debit;
-        }
-    }
+   }
 
-    private final Logger logger;
-    private final Storage storage;
-    private final CurrencyManager currencies;
-    private final File pendingFile;
-    private final Object lock = new Object();
-    private final Map<UUID, Map<String, Double>> cache = new ConcurrentHashMap<UUID, Map<String, Double>>();
-    private final Map<UUID, String> names = new ConcurrentHashMap<UUID, String>();
-    private final Set<UUID> online = ConcurrentHashMap.newKeySet();
-    private final Set<UUID> namesToSave = ConcurrentHashMap.newKeySet();
-    private final Map<UUID, Integer> pending = new HashMap<UUID, Integer>(); // guardado por lock
-    private final LinkedBlockingDeque<Task> queue = new LinkedBlockingDeque<Task>();
-    private final AtomicInteger replayRemaining = new AtomicInteger();
-    private final Thread writer;
+   public void unload(UUID id) {
+      this.online.remove(id);
+      synchronized(this.lock) {
+         if (this.pendingCount(id) == 0) {
+            this.cache.remove(id);
+            this.names.remove(id);
+         }
 
-    private final List<Debit> unknownDebits = new ArrayList<Debit>(); // só a thread de gravação mexe
+      }
+   }
 
-    private volatile RedisSync sync;
-    private volatile boolean running = true;
-    private volatile boolean strict;
-    private volatile long debitTimeoutMs = 3000L;
-    private volatile boolean dbHealthy = true;
-    private volatile Task inFlight;
-    private volatile long lastPrune;
-    private long lastHousekeeping;
-
-    public EconomyService(Logger logger, Storage storage, CurrencyManager currencies, File dataFolder) {
-        this.logger = logger;
-        this.storage = storage;
-        this.currencies = currencies;
-        this.pendingFile = new File(dataFolder, "pending-ops.log");
-        replayPendingFile();
-        this.writer = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                writerLoop();
-            }
-        }, "coreEconomias-writer");
-        this.writer.setDaemon(true);
-        this.writer.start();
-    }
-
-    public void setSync(RedisSync sync) {
-        this.sync = sync;
-    }
-
-    /**
-     * Modo estrito: remover/pagar só liberam depois que o banco confirmou o débito (UPDATE condicional),
-     * o que impede gasto duplo entre servidores. Banco fora do ar = débito recusado (nunca liberado de graça).
-     */
-    public void setStrict(boolean strict, long timeoutMs) {
-        this.strict = strict;
-        this.debitTimeoutMs = Math.max(500L, timeoutMs);
-    }
-
-    public boolean isStrict() {
-        return strict;
-    }
-
-    // ---------- ciclo de vida do jogador ----------
-
-    /** Chamado no pré-login (thread assíncrona). Lança exceção se o banco falhar. */
-    public void load(UUID id, String name) throws SQLException {
-        names.put(id, name);
-        online.add(id);
-        Map<String, Double> db = storage.loadBalances(id);
-        synchronized (lock) {
-            // Com variações pendentes, o cache local é mais novo que o banco: mantém.
-            if (!cache.containsKey(id) || pendingCount(id) == 0) {
-                cache.put(id, fill(db));
-            }
-        }
-        if (!storage.saveName(id, name)) {
-            namesToSave.add(id);
-        }
-    }
-
-    /** Ao sair. Chamar fora da thread principal. */
-    public void unload(UUID id) {
-        online.remove(id);
-        synchronized (lock) {
-            if (pendingCount(id) == 0) {
-                cache.remove(id);
-                names.remove(id);
-            }
-            // senão a thread de gravação libera o cache quando acabar as pendências
-        }
-    }
-
-    // ---------- consultas e alterações ----------
-
-    public double get(UUID id, Currency c) {
-        Map<String, Double> m = balances(id);
-        if (m == null) {
-            return 0D;
-        }
-        Double v = m.get(c.getId());
-        if (v == null) {
+   public double get(UUID id, Currency c) {
+      Map<String, Double> m = this.balances(id);
+      if (m == null) {
+         return (double)0.0F;
+      } else {
+         Double v = (Double)m.get(c.getId());
+         if (v == null) {
             v = c.getDefaultBalance();
-            m.put(c.getId(), v); // só local: o banco cria a linha na primeira variação
-        }
-        return v;
-    }
+            m.put(c.getId(), v);
+         }
 
-    public boolean has(UUID id, Currency c, double amount) {
-        return get(id, c) >= amount;
-    }
+         return v;
+      }
+   }
 
-    public boolean set(UUID id, Currency c, double amount) {
-        if (Double.isNaN(amount) || Double.isInfinite(amount) || amount < 0D || !running) {
-            return false;
-        }
-        synchronized (lock) {
-            Map<String, Double> m = balances(id);
+   public boolean has(UUID id, Currency c, double amount) {
+      return this.get(id, c) >= amount;
+   }
+
+   public boolean set(UUID id, Currency c, double amount) {
+      if (!Double.isNaN(amount) && !Double.isInfinite(amount) && !(amount < (double)0.0F) && this.running) {
+         synchronized(this.lock) {
+            Map<String, Double> m = this.balances(id);
             if (m == null) {
-                return false;
+               return false;
+            } else {
+               m.put(c.getId(), amount);
+               this.enqueue(Collections.singletonList(new Storage.Op(id, c.getId(), 1, amount, c.getDefaultBalance())));
+               return true;
             }
-            m.put(c.getId(), amount);
-            enqueue(Collections.singletonList(
-                    new Storage.Op(id, c.getId(), Storage.Op.SET, amount, c.getDefaultBalance())));
-            return true;
-        }
-    }
+         }
+      } else {
+         return false;
+      }
+   }
 
-    public boolean add(UUID id, Currency c, double amount) {
-        if (!(amount > 0D) || Double.isInfinite(amount) || !running) {
-            return false;
-        }
-        synchronized (lock) {
-            Map<String, Double> m = balances(id);
+   public boolean add(UUID id, Currency c, double amount) {
+      if (amount > (double)0.0F && !Double.isInfinite(amount) && this.running) {
+         synchronized(this.lock) {
+            Map<String, Double> m = this.balances(id);
             if (m == null) {
-                return false;
+               return false;
+            } else {
+               double next = this.get(id, c) + amount;
+               if (Double.isInfinite(next)) {
+                  return false;
+               } else {
+                  m.put(c.getId(), next);
+                  this.enqueue(Collections.singletonList(new Storage.Op(id, c.getId(), 0, amount, c.getDefaultBalance())));
+                  return true;
+               }
             }
-            double next = get(id, c) + amount;
-            if (Double.isInfinite(next)) {
-                return false;
-            }
-            m.put(c.getId(), next);
-            enqueue(Collections.singletonList(
-                    new Storage.Op(id, c.getId(), Storage.Op.ADD, amount, c.getDefaultBalance())));
-            return true;
-        }
-    }
+         }
+      } else {
+         return false;
+      }
+   }
 
-    public boolean remove(UUID id, Currency c, double amount) {
-        return tryRemove(id, c, amount) == Result.OK;
-    }
+   public boolean remove(UUID id, Currency c, double amount) {
+      return this.tryRemove(id, c, amount) == EconomyService.Result.OK;
+   }
 
-    public boolean transfer(UUID from, UUID to, Currency c, double amount) {
-        return tryTransfer(from, to, c, amount) == Result.OK;
-    }
+   public boolean transfer(UUID from, UUID to, Currency c, double amount) {
+      return this.tryTransfer(from, to, c, amount) == EconomyService.Result.OK;
+   }
 
-    /** INSUFFICIENT = saldo insuficiente; ERROR = valor inválido, banco indisponível ou prazo estourado. */
-    public Result tryRemove(UUID id, Currency c, double amount) {
-        if (!(amount > 0D) || Double.isInfinite(amount) || !running) {
-            return Result.ERROR;
-        }
-        if (strict) {
-            return debit(id, null, c, amount);
-        }
-        synchronized (lock) {
-            Map<String, Double> m = balances(id);
-            if (m == null) {
-                return Result.ERROR;
+   public Result tryRemove(UUID id, Currency c, double amount) {
+      if (amount > (double)0.0F && !Double.isInfinite(amount) && this.running) {
+         if (this.strict) {
+            return this.debit(id, (UUID)null, c, amount);
+         } else {
+            synchronized(this.lock) {
+               Map<String, Double> m = this.balances(id);
+               if (m == null) {
+                  return EconomyService.Result.ERROR;
+               } else {
+                  double cur = this.get(id, c);
+                  if (cur < amount) {
+                     return EconomyService.Result.INSUFFICIENT;
+                  } else {
+                     m.put(c.getId(), cur - amount);
+                     this.enqueue(Collections.singletonList(new Storage.Op(id, c.getId(), 0, -amount, c.getDefaultBalance())));
+                     return EconomyService.Result.OK;
+                  }
+               }
             }
-            double cur = get(id, c);
-            if (cur < amount) {
-                return Result.INSUFFICIENT;
-            }
-            m.put(c.getId(), cur - amount);
-            enqueue(Collections.singletonList(
-                    new Storage.Op(id, c.getId(), Storage.Op.ADD, -amount, c.getDefaultBalance())));
-            return Result.OK;
-        }
-    }
+         }
+      } else {
+         return EconomyService.Result.ERROR;
+      }
+   }
 
-    public Result tryTransfer(UUID from, UUID to, Currency c, double amount) {
-        if (!(amount > 0D) || Double.isInfinite(amount) || from.equals(to) || !running) {
-            return Result.ERROR;
-        }
-        if (strict) {
-            return debit(from, to, c, amount);
-        }
-        synchronized (lock) {
-            Map<String, Double> a = balances(from);
-            Map<String, Double> b = balances(to);
-            if (a == null || b == null) {
-                return Result.ERROR;
+   public Result tryTransfer(UUID from, UUID to, Currency c, double amount) {
+      if (amount > (double)0.0F && !Double.isInfinite(amount) && !from.equals(to) && this.running) {
+         if (this.strict) {
+            return this.debit(from, to, c, amount);
+         } else {
+            synchronized(this.lock) {
+               Map<String, Double> a = this.balances(from);
+               Map<String, Double> b = this.balances(to);
+               if (a != null && b != null) {
+                  double curA = this.get(from, c);
+                  double nextB = this.get(to, c) + amount;
+                  if (Double.isInfinite(nextB)) {
+                     return EconomyService.Result.ERROR;
+                  } else if (curA < amount) {
+                     return EconomyService.Result.INSUFFICIENT;
+                  } else {
+                     a.put(c.getId(), curA - amount);
+                     b.put(c.getId(), nextB);
+                     List<Storage.Op> ops = new ArrayList(2);
+                     ops.add(new Storage.Op(from, c.getId(), 0, -amount, c.getDefaultBalance()));
+                     ops.add(new Storage.Op(to, c.getId(), 0, amount, c.getDefaultBalance()));
+                     this.enqueue(ops);
+                     return EconomyService.Result.OK;
+                  }
+               } else {
+                  return EconomyService.Result.ERROR;
+               }
             }
-            double curA = get(from, c);
-            double nextB = get(to, c) + amount;
-            if (Double.isInfinite(nextB)) {
-                return Result.ERROR;
-            }
-            if (curA < amount) {
-                return Result.INSUFFICIENT;
-            }
-            a.put(c.getId(), curA - amount);
-            b.put(c.getId(), nextB);
-            // Os dois lados vão na MESMA transação: ou os dois gravam ou nenhum.
-            List<Storage.Op> ops = new ArrayList<Storage.Op>(2);
-            ops.add(new Storage.Op(from, c.getId(), Storage.Op.ADD, -amount, c.getDefaultBalance()));
-            ops.add(new Storage.Op(to, c.getId(), Storage.Op.ADD, amount, c.getDefaultBalance()));
-            enqueue(ops);
-            return Result.OK;
-        }
-    }
+         }
+      } else {
+         return EconomyService.Result.ERROR;
+      }
+   }
 
-    /** Débito confirmado: entra na fila (depois das variações já pendentes) e espera o banco responder. */
-    private Result debit(UUID from, UUID to, Currency c, double amount) {
-        if (!dbHealthy) {
-            return Result.ERROR; // banco fora: falha fechada, sem travar a thread principal
-        }
-        final Debit d;
-        synchronized (lock) {
-            Map<String, Double> a = balances(from);
+   private Result debit(UUID from, UUID to, Currency c, double amount) {
+      if (!this.dbHealthy) {
+         return EconomyService.Result.ERROR;
+      } else {
+         Debit d;
+         synchronized(this.lock) {
+            Map<String, Double> a = this.balances(from);
             if (a == null) {
-                return Result.ERROR;
+               return EconomyService.Result.ERROR;
             }
-            if (get(from, c) < amount) {
-                return Result.INSUFFICIENT; // nem o saldo local cobre: recusa sem ir ao banco
+
+            if (this.get(from, c) < amount) {
+               return EconomyService.Result.INSUFFICIENT;
             }
-            if (to != null) {
-                if (balances(to) == null || Double.isInfinite(get(to, c) + amount)) {
-                    return Result.ERROR;
-                }
+
+            if (to != null && (this.balances(to) == null || Double.isInfinite(this.get(to, c) + amount))) {
+               return EconomyService.Result.ERROR;
             }
+
             d = new Debit(UUID.randomUUID().toString(), from, to, c.getId(), amount, c.getDefaultBalance());
-            bumpPending(from);
+            this.bumpPending(from);
             if (to != null) {
-                bumpPending(to);
+               this.bumpPending(to);
             }
-            queue.add(new Task(d.id, null, null, false, d));
-        }
-        long end = System.nanoTime() + debitTimeoutMs * 1000000L;
-        synchronized (d) {
+
+            this.queue.add(new Task(d.id, (List)null, (UUID)null, false, d));
+         }
+
+         long end = System.nanoTime() + this.debitTimeoutMs * 1000000L;
+         synchronized(d) {
             try {
-                while (!d.done) {
-                    long left = (end - System.nanoTime()) / 1000000L;
-                    if (left <= 0) {
-                        break;
-                    }
-                    d.wait(left);
-                }
-                if (!d.done && !d.started) {
-                    d.cancelled = true; // ainda na fila: a thread de gravação vai pular
-                    return Result.ERROR;
-                }
-                // Já executando no banco: não dá para cancelar, espera mais um pouco pelo resultado real.
-                long end2 = System.nanoTime() + 8000L * 1000000L;
-                while (!d.done) {
-                    long left = (end2 - System.nanoTime()) / 1000000L;
-                    if (left <= 0) {
-                        break;
-                    }
-                    d.wait(left);
-                }
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+               while(!d.done) {
+                  long left = (end - System.nanoTime()) / 1000000L;
+                  if (left <= 0L) {
+                     break;
+                  }
+
+                  d.wait(left);
+               }
+
+               if (!d.done && !d.started) {
+                  d.cancelled = true;
+                  Result var10000 = EconomyService.Result.ERROR;
+                  return var10000;
+               }
+
+               long end2 = System.nanoTime() + 8000000000L;
+
+               while(!d.done) {
+                  long left = (end2 - System.nanoTime()) / 1000000L;
+                  if (left <= 0L) {
+                     break;
+                  }
+
+                  d.wait(left);
+               }
+            } catch (InterruptedException var15) {
+               Thread.currentThread().interrupt();
             }
+
             if (d.done) {
-                return d.result;
-            }
-            // Sem resposta do banco: recusa, e se ele acabar debitando, a thread de gravação devolve.
-            d.abandoned = true;
-            logger.severe("Débito " + d.id + " sem resposta do banco; recusado. Se constar no banco, será estornado.");
-            return Result.ERROR;
-        }
-    }
-
-    // ---------- jogadores offline ----------
-
-    /** Procura no banco (bloqueante: chamar de thread assíncrona quando possível). */
-    public Storage.PlayerRef findPlayer(String name) {
-        Storage.PlayerRef ref = storage.findByName(name);
-        if (ref != null) {
-            names.putIfAbsent(ref.uuid, ref.name);
-        }
-        return ref;
-    }
-
-    /** Garante o saldo do jogador em memória (lê do banco se preciso). */
-    public boolean preload(UUID id) {
-        return balances(id) != null;
-    }
-
-    public String nameOf(UUID id) {
-        return names.get(id);
-    }
-
-    // ---------- sincronização entre servidores ----------
-
-    /** Outro servidor mexeu no saldo deste jogador: relê do banco (se estiver em cache aqui). */
-    public void onRemoteChange(UUID id) {
-        if (running && cache.containsKey(id)) {
-            queue.add(new Task(null, null, id, false));
-        }
-    }
-
-    /** Relê o saldo de todos os jogadores online. Rede de segurança contra mensagens perdidas. */
-    public void resyncOnline() {
-        if (!running) {
-            return;
-        }
-        for (UUID id : online) {
-            if (cache.containsKey(id)) {
-                queue.add(new Task(null, null, id, false));
-            }
-        }
-    }
-
-    /** Manutenção periódica (thread assíncrona): reenvia nomes pendentes e libera cache de quem saiu. */
-    public void maintenance() {
-        for (UUID id : new ArrayList<UUID>(namesToSave)) {
-            String n = names.get(id);
-            if (n == null || storage.saveName(id, n)) {
-                namesToSave.remove(id);
-            }
-        }
-        synchronized (lock) {
-            for (UUID id : new ArrayList<UUID>(cache.keySet())) {
-                if (!online.contains(id) && pendingCount(id) == 0) {
-                    cache.remove(id);
-                    names.remove(id);
-                }
-            }
-        }
-        long now = System.currentTimeMillis();
-        if (now - lastPrune > 60L * 60 * 1000) {
-            lastPrune = now;
-            storage.pruneOps(OPS_RETENTION_MS);
-        }
-    }
-
-    // ---------- desligamento ----------
-
-    /**
-     * Espera a fila esvaziar (até o prazo). O que não der para gravar vai para pending-ops.log e é
-     * reenviado no próximo start; o registro de operações do banco impede duplicar.
-     */
-    public void shutdown() {
-        running = false;
-        writer.interrupt();
-        try {
-            writer.join(15000L);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
-        List<Task> left = new ArrayList<Task>();
-        Task flying = inFlight;
-        if (flying != null && flying.ops != null) {
-            left.add(flying);
-        }
-        queue.drainTo(left);
-        List<Task> toSave = new ArrayList<Task>();
-        for (Task t : left) {
-            if (t.ops != null) {
-                toSave.add(t);
-            } else if (t.debit != null) {
-                synchronized (t.debit) { // não executado: libera quem espera, sem cobrar
-                    if (!t.debit.done) {
-                        t.debit.cancelled = true;
-                        t.debit.done = true;
-                        t.debit.result = Result.ERROR;
-                        t.debit.notifyAll();
-                    }
-                }
-            }
-        }
-        if (!toSave.isEmpty()) {
-            persistPending(toSave);
-        }
-    }
-
-    // ---------- fila e thread de gravação ----------
-
-    private void enqueue(List<Storage.Op> ops) {
-        Set<UUID> who = new LinkedHashSet<UUID>();
-        for (Storage.Op op : ops) {
-            who.add(op.uuid);
-        }
-        for (UUID id : who) {
-            bumpPending(id);
-        }
-        queue.add(new Task(UUID.randomUUID().toString(), ops, null, false));
-    }
-
-    private void bumpPending(UUID id) { // chamar com lock
-        Integer n = pending.get(id);
-        pending.put(id, n == null ? 1 : n + 1);
-    }
-
-    private void dropPending(UUID id) {
-        synchronized (lock) {
-            int n = pendingCount(id) - 1;
-            if (n <= 0) {
-                pending.remove(id);
+               return d.result;
             } else {
-                pending.put(id, n);
+               d.abandoned = true;
+               this.logger.severe("Débito " + d.id + " sem resposta do banco; recusado. Se constar no banco, será estornado.");
+               return EconomyService.Result.ERROR;
             }
-        }
-    }
+         }
+      }
+   }
 
-    /** Efeito local (cache) de uma operação já confirmada no banco. */
-    private void applyLocal(UUID id, String currency, double delta, double def) {
-        synchronized (lock) {
-            Map<String, Double> m = cache.get(id);
-            if (m != null) {
-                Double cur = m.get(currency);
-                m.put(currency, (cur == null ? def : cur) + delta);
-            }
-        }
-    }
+   public Storage.PlayerRef findPlayer(String name) {
+      Storage.PlayerRef ref = this.storage.findByName(name);
+      if (ref != null) {
+         this.names.putIfAbsent(ref.uuid, ref.name);
+      }
 
-    private int pendingCount(UUID id) {
-        Integer n = pending.get(id);
-        return n == null ? 0 : n;
-    }
+      return ref;
+   }
 
-    private void writerLoop() {
-        long backoff = 500L;
-        while (true) {
-            Task t;
-            try {
-                t = queue.poll(500, TimeUnit.MILLISECONDS);
-            } catch (InterruptedException e) {
-                t = queue.poll(); // desligando: ainda tenta gravar o que já está na fila
+   public boolean preload(UUID id) {
+      return this.balances(id) != null;
+   }
+
+   public String nameOf(UUID id) {
+      return (String)this.names.get(id);
+   }
+
+   public void onRemoteChange(UUID id) {
+      if (this.running && this.cache.containsKey(id)) {
+         this.queue.add(new Task(null, null, id, false));
+      }
+
+   }
+
+   public void resyncOnline() {
+      if (this.running) {
+         for(UUID id : this.online) {
+            if (this.cache.containsKey(id)) {
+               this.queue.add(new Task(null, null, id, false));
             }
-            long now = System.currentTimeMillis();
-            if (running && now - lastHousekeeping > 2000L) {
-                lastHousekeeping = now;
-                housekeeping();
+         }
+
+      }
+   }
+
+   public void maintenance() {
+      for (UUID id : new ArrayList<>(this.namesToSave)) {
+         String n = this.names.get(id);
+         if (n == null || this.storage.saveName(id, n)) {
+            this.namesToSave.remove(id);
+         }
+      }
+
+      synchronized(this.lock) {
+         for (UUID id : new ArrayList<>(this.cache.keySet())) {
+            if (!this.online.contains(id) && this.pendingCount(id) == 0) {
+               this.cache.remove(id);
+               this.names.remove(id);
             }
-            if (t == null) {
-                if (!running) {
-                    return;
-                }
-                continue;
+         }
+      }
+
+      long now = System.currentTimeMillis();
+      if (now - this.lastPrune > 3600000L) {
+         this.lastPrune = now;
+         this.storage.pruneOps(2592000000L);
+      }
+
+   }
+
+   public void shutdown() {
+      this.running = false;
+      this.writer.interrupt();
+
+      try {
+         this.writer.join(15000L);
+      } catch (InterruptedException var9) {
+         Thread.currentThread().interrupt();
+      }
+
+      List<Task> left = new ArrayList();
+      Task flying = this.inFlight;
+      if (flying != null && flying.ops != null) {
+         left.add(flying);
+      }
+
+      this.queue.drainTo(left);
+      List<Task> toSave = new ArrayList();
+
+      for(Task t : left) {
+         if (t.ops != null) {
+            toSave.add(t);
+         } else if (t.debit != null) {
+            synchronized(t.debit) {
+               if (!t.debit.done) {
+                  t.debit.cancelled = true;
+                  t.debit.done = true;
+                  t.debit.result = EconomyService.Result.ERROR;
+                  t.debit.notifyAll();
+               }
             }
-            inFlight = t;
+         }
+      }
+
+      if (!toSave.isEmpty()) {
+         this.persistPending(toSave);
+      }
+
+   }
+
+   private void enqueue(List<Storage.Op> ops) {
+      Set<UUID> who = new LinkedHashSet<>();
+
+      for(Storage.Op op : ops) {
+         who.add(op.uuid);
+      }
+
+      for(UUID id : who) {
+         this.bumpPending(id);
+      }
+
+      this.queue.add(new Task(UUID.randomUUID().toString(), ops, (UUID)null, false));
+   }
+
+   private void bumpPending(UUID id) {
+      Integer n = (Integer)this.pending.get(id);
+      this.pending.put(id, n == null ? 1 : n + 1);
+   }
+
+   private void dropPending(UUID id) {
+      synchronized(this.lock) {
+         int n = this.pendingCount(id) - 1;
+         if (n <= 0) {
+            this.pending.remove(id);
+         } else {
+            this.pending.put(id, n);
+         }
+
+      }
+   }
+
+   private void applyLocal(UUID id, String currency, double delta, double def) {
+      synchronized(this.lock) {
+         Map<String, Double> m = this.cache.get(id);
+         if (m != null) {
+            Double cur = (Double)m.get(currency);
+            m.put(currency, (cur == null ? def : cur) + delta);
+         }
+
+      }
+   }
+
+   private int pendingCount(UUID id) {
+      Integer n = (Integer)this.pending.get(id);
+      return n == null ? 0 : n;
+   }
+
+   private void writerLoop() {
+      long backoff = 500L;
+
+      while(true) {
+         Task t;
+         try {
+            t = (Task)this.queue.poll(500L, TimeUnit.MILLISECONDS);
+         } catch (InterruptedException var8) {
+            t = (Task)this.queue.poll();
+         }
+
+         long now = System.currentTimeMillis();
+         if (this.running && now - this.lastHousekeeping > 2000L) {
+            this.lastHousekeeping = now;
+            this.housekeeping();
+         }
+
+         if (t == null) {
+            if (!this.running) {
+               return;
+            }
+         } else {
+            this.inFlight = t;
             if (t.refresh != null) {
-                reconcile(t.refresh, false);
-                inFlight = null;
-                continue;
-            }
-            if (t.debit != null) {
-                runDebit(t.debit);
-                inFlight = null;
-                continue;
-            }
-            try {
-                storage.apply(t.id, t.ops);
-                dbHealthy = true;
-            } catch (SQLException | RuntimeException e) {
-                dbHealthy = false;
-                logger.log(Level.SEVERE, "Falha ao gravar no banco; as alterações ficam na fila e serão repetidas.", e);
-                queue.addFirst(t);
-                inFlight = null;
-                if (!running) {
-                    return; // shutdown() guarda em pending-ops.log
-                }
-                try {
-                    Thread.sleep(backoff);
-                } catch (InterruptedException ie) {
-                    // desligando: o laço trata na próxima volta
-                }
-                backoff = Math.min(backoff * 2, 10000L);
-                continue;
-            }
-            backoff = 500L;
-            afterApplied(t);
-            inFlight = null;
-        }
-    }
-
-    private void runDebit(Debit d) {
-        boolean skip;
-        synchronized (d) {
-            if (d.cancelled) {
-                d.done = true;
-                d.result = Result.ERROR;
-                d.notifyAll();
-                skip = true;
+               this.reconcile(t.refresh, false);
+               this.inFlight = null;
+            } else if (t.debit != null) {
+               this.runDebit(t.debit);
+               this.inFlight = null;
             } else {
-                d.started = true;
-                skip = false;
+               try {
+                  this.storage.apply(t.id, t.ops);
+                  this.dbHealthy = true;
+               } catch (RuntimeException | SQLException e) {
+                  this.dbHealthy = false;
+                  this.logger.log(Level.SEVERE, "Falha ao gravar no banco; as alterações ficam na fila e serão repetidas.", e);
+                  this.queue.addFirst(t);
+                  this.inFlight = null;
+                  if (!this.running) {
+                     return;
+                  }
+
+                  try {
+                     Thread.sleep(backoff);
+                  } catch (InterruptedException var9) {
+                  }
+
+                  backoff = Math.min(backoff * 2L, 10000L);
+                  continue;
+               }
+
+               backoff = 500L;
+               this.afterApplied(t);
+               this.inFlight = null;
             }
-        }
-        if (skip) {
-            dropPending(d.from);
-            if (d.to != null) {
-                dropPending(d.to);
-            }
-            return;
-        }
-        Result outcome;
-        boolean unknown = false;
-        try {
-            Storage.DebitResult r = storage.debit(d.id, d.from, d.currency, d.amount, d.def, d.to);
-            outcome = r == Storage.DebitResult.OK ? Result.OK : Result.INSUFFICIENT;
-            dbHealthy = true;
-        } catch (SQLException | RuntimeException e) {
-            dbHealthy = false;
-            logger.log(Level.SEVERE, "Falha no débito " + d.id + " (" + d.amount + " de " + d.from + ").", e);
+         }
+      }
+   }
+
+   private void runDebit(Debit d) {
+      boolean skip;
+      synchronized(d) {
+         if (d.cancelled) {
+            d.done = true;
+            d.result = EconomyService.Result.ERROR;
+            d.notifyAll();
+            skip = true;
+         } else {
+            d.started = true;
+            skip = false;
+         }
+      }
+
+      if (skip) {
+         this.dropPending(d.from);
+         if (d.to != null) {
+            this.dropPending(d.to);
+         }
+
+      } else {
+         boolean unknown = false;
+
+         Result outcome;
+         try {
+            Storage.DebitResult r = this.storage.debit(d.id, d.from, d.currency, d.amount, d.def, d.to);
+            outcome = r == Storage.DebitResult.OK ? EconomyService.Result.OK : EconomyService.Result.INSUFFICIENT;
+            this.dbHealthy = true;
+         } catch (RuntimeException | SQLException e) {
+            this.dbHealthy = false;
+            this.logger.log(Level.SEVERE, "Falha no débito " + d.id + " (" + d.amount + " de " + d.from + ").", e);
+
             try {
-                outcome = storage.wasApplied(d.id) ? Result.OK : Result.ERROR; // dúvida no commit: confere o registro
-                dbHealthy = true; // a conferência respondeu: o banco está de pé
-            } catch (SQLException | RuntimeException e2) {
-                outcome = Result.ERROR;
-                unknown = true;
+               outcome = this.storage.wasApplied(d.id) ? EconomyService.Result.OK : EconomyService.Result.ERROR;
+               this.dbHealthy = true;
+            } catch (RuntimeException | SQLException var8) {
+               outcome = EconomyService.Result.ERROR;
+               unknown = true;
             }
-        }
-        boolean refund;
-        synchronized (d) {
+         }
+
+         boolean refund;
+         synchronized(d) {
             d.done = true;
             d.result = outcome;
-            refund = d.abandoned && outcome == Result.OK;
+            refund = d.abandoned && outcome == EconomyService.Result.OK;
             d.notifyAll();
-        }
-        if (outcome == Result.OK) {
-            applyLocal(d.from, d.currency, -d.amount, d.def);
+         }
+
+         if (outcome == EconomyService.Result.OK) {
+            this.applyLocal(d.from, d.currency, -d.amount, d.def);
             if (d.to != null) {
-                applyLocal(d.to, d.currency, d.amount, d.def);
+               this.applyLocal(d.to, d.currency, d.amount, d.def);
             }
-        }
-        dropPending(d.from);
-        if (d.to != null) {
-            dropPending(d.to);
-        }
-        if (unknown) {
-            unknownDebits.add(d);
-            logger.severe("Não foi possível confirmar se o débito " + d.id + " foi aplicado; será conferido quando o banco voltar.");
-        }
-        if (refund) {
-            refund(d);
-        }
-        afterDebit(d);
-    }
+         }
 
-    private void afterDebit(Debit d) {
-        Set<UUID> who = new LinkedHashSet<UUID>();
-        who.add(d.from);
-        if (d.to != null) {
-            who.add(d.to);
-        }
-        for (UUID id : who) {
-            reconcile(id, true);
-            RedisSync s = sync;
-            if (s != null) {
-                s.publish(id);
-            }
-        }
-    }
+         this.dropPending(d.from);
+         if (d.to != null) {
+            this.dropPending(d.to);
+         }
 
-    /** O jogador foi recusado mas o banco acabou debitando: devolve (estorno). */
-    private void refund(Debit d) {
-        logger.severe("Estornando débito " + d.id + " (" + d.amount + " de " + d.from + "): foi aplicado depois de recusado.");
-        List<Storage.Op> ops = new ArrayList<Storage.Op>(2);
-        ops.add(new Storage.Op(d.from, d.currency, Storage.Op.ADD, d.amount, d.def));
-        if (d.to != null) {
-            ops.add(new Storage.Op(d.to, d.currency, Storage.Op.ADD, -d.amount, d.def));
-        }
-        synchronized (lock) {
-            applyLocal(d.from, d.currency, d.amount, d.def);
-            if (d.to != null) {
-                applyLocal(d.to, d.currency, -d.amount, d.def);
-            }
-            enqueue(ops);
-        }
-    }
+         if (unknown) {
+            this.unknownDebits.add(d);
+            this.logger.severe("Não foi possível confirmar se o débito " + d.id + " foi aplicado; será conferido quando o banco voltar.");
+         }
 
-    /** A cada ~2 s na thread de gravação: reconfere débitos duvidosos e testa se o banco voltou. */
-    private void housekeeping() {
-        if (!dbHealthy) {
-            try {
-                storage.loadBalances(new UUID(0L, 0L));
-                dbHealthy = true;
-                logger.info("Banco de dados voltou a responder.");
-            } catch (SQLException | RuntimeException e) {
-                return;
-            }
-        }
-        for (Iterator<Debit> it = unknownDebits.iterator(); it.hasNext(); ) {
-            Debit d = it.next();
-            try {
-                if (storage.wasApplied(d.id)) {
-                    refund(d);
-                }
-                it.remove();
-            } catch (SQLException | RuntimeException e) {
-                return; // banco ainda fora
-            }
-        }
-    }
+         if (refund) {
+            this.refund(d);
+         }
 
-    private void afterApplied(Task t) {
-        Set<UUID> who = new LinkedHashSet<UUID>();
-        for (Storage.Op op : t.ops) {
-            who.add(op.uuid);
-        }
-        for (UUID id : who) {
-            dropPending(id);
-        }
-        for (UUID id : who) {
-            reconcile(id, true);
-            RedisSync s = sync;
-            if (s != null) {
-                s.publish(id);
+         this.afterDebit(d);
+      }
+   }
+
+   private void afterDebit(Debit d) {
+      Set<UUID> who = new LinkedHashSet<>();
+      who.add(d.from);
+      if (d.to != null) {
+         who.add(d.to);
+      }
+
+      for(UUID id : who) {
+         this.reconcile(id, true);
+         RedisSync s = this.sync;
+         if (s != null) {
+            s.publish(id);
+         }
+      }
+
+   }
+
+   private void refund(Debit d) {
+      this.logger.severe("Estornando débito " + d.id + " (" + d.amount + " de " + d.from + "): foi aplicado depois de recusado.");
+      List<Storage.Op> ops = new ArrayList(2);
+      ops.add(new Storage.Op(d.from, d.currency, 0, d.amount, d.def));
+      if (d.to != null) {
+         ops.add(new Storage.Op(d.to, d.currency, 0, -d.amount, d.def));
+      }
+
+      synchronized(this.lock) {
+         this.applyLocal(d.from, d.currency, d.amount, d.def);
+         if (d.to != null) {
+            this.applyLocal(d.to, d.currency, -d.amount, d.def);
+         }
+
+         this.enqueue(ops);
+      }
+   }
+
+   private void housekeeping() {
+      if (!this.dbHealthy) {
+         try {
+            this.storage.loadBalances(new UUID(0L, 0L));
+            this.dbHealthy = true;
+            this.logger.info("Banco de dados voltou a responder.");
+         } catch (RuntimeException | SQLException var5) {
+            return;
+         }
+      }
+
+      Iterator<Debit> it = this.unknownDebits.iterator();
+
+      while(it.hasNext()) {
+         Debit d = (Debit)it.next();
+
+         try {
+            if (this.storage.wasApplied(d.id)) {
+               this.refund(d);
             }
-        }
-        if (t.replayed && replayRemaining.decrementAndGet() == 0) {
-            if (!pendingFile.delete()) {
-                logger.warning("Não foi possível apagar " + pendingFile.getName() + " (será ignorado por já constar no banco).");
+
+            it.remove();
+         } catch (RuntimeException | SQLException var4) {
+            return;
+         }
+      }
+
+   }
+
+   private void afterApplied(Task t) {
+      Set<UUID> who = new LinkedHashSet<>();
+
+      for(Storage.Op op : t.ops) {
+         who.add(op.uuid);
+      }
+
+      for(UUID id : who) {
+         this.dropPending(id);
+      }
+
+      for(UUID id : who) {
+         this.reconcile(id, true);
+         RedisSync s = this.sync;
+         if (s != null) {
+            s.publish(id);
+         }
+      }
+
+      if (t.replayed && this.replayRemaining.decrementAndGet() == 0) {
+         if (!this.pendingFile.delete()) {
+            this.logger.warning("Não foi possível apagar " + this.pendingFile.getName() + " (será ignorado por já constar no banco).");
+         } else {
+            this.logger.info("Operações pendentes reenviadas ao banco.");
+         }
+      }
+
+   }
+
+   private void reconcile(UUID id, boolean afterWrite) {
+      Map<String, Double> db;
+      try {
+         db = this.storage.loadBalances(id);
+         this.dbHealthy = true;
+      } catch (SQLException e) {
+         this.logger.log(Level.WARNING, "Não foi possível reler o saldo de " + id + " (tenta no próximo ciclo).", e);
+         return;
+      }
+
+      for (Map.Entry<String, Double> e : afterWrite ? db.entrySet() : Collections.<Map.Entry<String, Double>>emptySet()) {
+         if (e.getValue() < (double)0.0F) {
+            this.logger.warning("Saldo negativo de " + id + " em '" + e.getKey() + "' (" + e.getValue() + "): gasto simultâneo em dois servidores. Confira o jogador.");
+         }
+      }
+
+      synchronized(this.lock) {
+         if (this.pendingCount(id) <= 0) {
+            if (!this.online.contains(id)) {
+               if (afterWrite) {
+                  this.cache.remove(id);
+                  this.names.remove(id);
+               }
+
             } else {
-                logger.info("Operações pendentes reenviadas ao banco.");
-            }
-        }
-    }
+               if (this.cache.containsKey(id)) {
+                  this.cache.put(id, this.fill(db));
+               }
 
-    /** Relê o saldo do banco e, se não houver nada pendente desse jogador, adota-o no cache. */
-    private void reconcile(UUID id, boolean afterWrite) {
-        Map<String, Double> db;
-        try {
-            db = storage.loadBalances(id);
-            dbHealthy = true;
-        } catch (SQLException e) {
-            logger.log(Level.WARNING, "Não foi possível reler o saldo de " + id + " (tenta no próximo ciclo).", e);
-            return;
-        }
-        for (Map.Entry<String, Double> e : afterWrite ? db.entrySet() : Collections.<Map.Entry<String, Double>>emptySet()) {
-            if (e.getValue() < 0D) {
-                logger.warning("Saldo negativo de " + id + " em '" + e.getKey() + "' (" + e.getValue()
-                        + "): gasto simultâneo em dois servidores. Confira o jogador.");
             }
-        }
-        synchronized (lock) {
-            if (pendingCount(id) > 0) {
-                return; // há variações novas ainda não gravadas: o cache local está mais novo
-            }
-            if (!online.contains(id)) {
-                if (afterWrite) {
-                    cache.remove(id);
-                    names.remove(id);
-                }
-                return;
-            }
-            if (cache.containsKey(id)) {
-                cache.put(id, fill(db));
-            }
-        }
-    }
+         }
+      }
+   }
 
-    // ---------- arquivo de pendências ----------
+   private void persistPending(List<Task> tasks) {
+      try {
+         Writer w = new OutputStreamWriter(new FileOutputStream(this.pendingFile, true), StandardCharsets.UTF_8);
 
-    private void persistPending(List<Task> tasks) {
-        try (Writer w = new OutputStreamWriter(
-                new java.io.FileOutputStream(pendingFile, true), StandardCharsets.UTF_8)) {
-            for (Task t : tasks) {
-                StringBuilder sb = new StringBuilder(t.id).append('|');
-                boolean first = true;
-                for (Storage.Op op : t.ops) {
-                    if (!first) {
-                        sb.append(';');
-                    }
-                    first = false;
-                    sb.append(op.uuid).append(',')
-                            .append(URLEncoder.encode(op.currency, "UTF-8")).append(',')
-                            .append(op.type).append(',')
-                            .append(Double.toString(op.value)).append(',')
-                            .append(Double.toString(op.def));
-                }
-                w.write(sb.append('\n').toString());
-            }
-            logger.severe(tasks.size() + " grupo(s) de alterações não puderam ser gravados no banco e foram guardados em "
-                    + pendingFile.getName() + "; serão reenviados no próximo início.");
-        } catch (IOException e) {
-            logger.log(Level.SEVERE, "FALHA ao guardar as alterações pendentes em " + pendingFile.getAbsolutePath(), e);
-        }
-    }
+         try {
+            for(Task t : tasks) {
+               StringBuilder sb = (new StringBuilder(t.id)).append('|');
+               boolean first = true;
 
-    private void replayPendingFile() {
-        if (!pendingFile.isFile()) {
-            return;
-        }
-        List<Task> tasks = new ArrayList<Task>();
-        try (BufferedReader r = new BufferedReader(
-                new InputStreamReader(new FileInputStream(pendingFile), StandardCharsets.UTF_8))) {
-            String line;
-            while ((line = r.readLine()) != null) {
-                if (line.isEmpty()) {
-                    continue;
-                }
-                try {
-                    int bar = line.indexOf('|');
-                    String id = line.substring(0, bar);
-                    List<Storage.Op> ops = new ArrayList<Storage.Op>();
-                    for (String part : line.substring(bar + 1).split(";")) {
-                        String[] f = part.split(",");
-                        ops.add(new Storage.Op(UUID.fromString(f[0]), URLDecoder.decode(f[1], "UTF-8"),
-                                Integer.parseInt(f[2]), Double.parseDouble(f[3]), Double.parseDouble(f[4])));
-                    }
-                    tasks.add(new Task(id, ops, null, true));
-                } catch (RuntimeException ex) {
-                    logger.severe("Linha inválida em " + pendingFile.getName() + " ignorada: " + line);
-                }
-            }
-        } catch (IOException e) {
-            logger.log(Level.SEVERE, "Não foi possível ler " + pendingFile.getAbsolutePath(), e);
-            return;
-        }
-        if (tasks.isEmpty()) {
-            return;
-        }
-        replayRemaining.set(tasks.size());
-        synchronized (lock) {
-            for (Task t : tasks) {
-                Set<UUID> per = new HashSet<UUID>();
-                for (Storage.Op op : t.ops) {
-                    per.add(op.uuid);
-                }
-                for (UUID id : per) {
-                    Integer n = pending.get(id);
-                    pending.put(id, n == null ? 1 : n + 1);
-                }
-            }
-        }
-        queue.addAll(tasks);
-        logger.warning(tasks.size() + " grupo(s) de alterações pendentes de uma sessão anterior serão reenviados ao banco.");
-    }
+               for(Storage.Op op : t.ops) {
+                  if (!first) {
+                     sb.append(';');
+                  }
 
-    // ---------- util ----------
+                  first = false;
+                  sb.append(op.uuid).append(',').append(URLEncoder.encode(op.currency, "UTF-8")).append(',').append(op.type).append(',').append(Double.toString(op.value)).append(',').append(Double.toString(op.def));
+               }
 
-    private Map<String, Double> fill(Map<String, Double> db) {
-        Map<String, Double> map = new ConcurrentHashMap<String, Double>(db);
-        for (Currency c : currencies.all()) {
-            if (!map.containsKey(c.getId())) {
-                map.put(c.getId(), c.getDefaultBalance());
+               w.write(sb.append('\n').toString());
             }
-        }
-        return map;
-    }
 
-    private Map<String, Double> balances(UUID id) {
-        Map<String, Double> map = cache.get(id);
-        if (map != null) {
-            return map;
-        }
-        synchronized (lock) {
-            map = cache.get(id);
-            if (map != null) {
-                return map;
-            }
+            this.logger.severe(tasks.size() + " grupo(s) de alterações não puderam ser gravados no banco e foram guardados em " + this.pendingFile.getName() + "; serão reenviados no próximo início.");
+         } catch (Throwable var10) {
             try {
-                map = fill(storage.loadBalances(id));
-            } catch (SQLException e) {
-                logger.log(Level.SEVERE, "Não foi possível carregar os saldos de " + id, e);
-                return null;
+               w.close();
+            } catch (Throwable var9) {
+               var10.addSuppressed(var9);
             }
-            cache.put(id, map);
-            return map;
-        }
-    }
+
+            throw var10;
+         }
+
+         w.close();
+      } catch (IOException e) {
+         this.logger.log(Level.SEVERE, "FALHA ao guardar as alterações pendentes em " + this.pendingFile.getAbsolutePath(), e);
+      }
+
+   }
+
+   private void replayPendingFile() {
+      if (this.pendingFile.isFile()) {
+         List<Task> tasks = new ArrayList<>();
+
+         try {
+            BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(this.pendingFile), StandardCharsets.UTF_8));
+
+            String line;
+            try {
+               while((line = r.readLine()) != null) {
+                  if (!line.isEmpty()) {
+                     try {
+                        int bar = line.indexOf(124);
+                        String id = line.substring(0, bar);
+                        List<Storage.Op> ops = new ArrayList<>();
+
+                        for(String part : line.substring(bar + 1).split(";")) {
+                           String[] f = part.split(",");
+                           ops.add(new Storage.Op(UUID.fromString(f[0]), URLDecoder.decode(f[1], "UTF-8"), Integer.parseInt(f[2]), Double.parseDouble(f[3]), Double.parseDouble(f[4])));
+                        }
+
+                        tasks.add(new Task(id, ops, (UUID)null, true));
+                     } catch (RuntimeException var15) {
+                        this.logger.severe("Linha inválida em " + this.pendingFile.getName() + " ignorada: " + line);
+                     }
+                  }
+               }
+            } catch (Throwable var16) {
+               try {
+                  r.close();
+               } catch (Throwable var13) {
+                  var16.addSuppressed(var13);
+               }
+
+               throw var16;
+            }
+
+            r.close();
+         } catch (IOException e) {
+            this.logger.log(Level.SEVERE, "Não foi possível ler " + this.pendingFile.getAbsolutePath(), e);
+            return;
+         }
+
+         if (!tasks.isEmpty()) {
+            this.replayRemaining.set(tasks.size());
+            synchronized(this.lock) {
+               for(Task t : tasks) {
+                  Set<UUID> per = new HashSet<>();
+
+                  for(Storage.Op op : t.ops) {
+                     per.add(op.uuid);
+                  }
+
+                  for(UUID id : per) {
+                     Integer n = (Integer)this.pending.get(id);
+                     this.pending.put(id, n == null ? 1 : n + 1);
+                  }
+               }
+            }
+
+            this.queue.addAll(tasks);
+            this.logger.warning(tasks.size() + " grupo(s) de alterações pendentes de uma sessão anterior serão reenviados ao banco.");
+         }
+      }
+   }
+
+   private Map<String, Double> fill(Map<String, Double> db) {
+      Map<String, Double> map = new ConcurrentHashMap<>(db);
+
+      for(Currency c : this.currencies.all()) {
+         if (!map.containsKey(c.getId())) {
+            map.put(c.getId(), c.getDefaultBalance());
+         }
+      }
+
+      return map;
+   }
+
+   private Map<String, Double> balances(UUID id) {
+      Map<String, Double> map = this.cache.get(id);
+      if (map != null) {
+         return map;
+      } else {
+         synchronized(this.lock) {
+            map = this.cache.get(id);
+            if (map != null) {
+               return map;
+            } else {
+               try {
+                  map = this.fill(this.storage.loadBalances(id));
+               } catch (SQLException e) {
+                  this.logger.log(Level.SEVERE, "Não foi possível carregar os saldos de " + id, e);
+                  return null;
+               }
+
+               this.cache.put(id, map);
+               return map;
+            }
+         }
+      }
+   }
+
+   public static enum Result {
+      OK,
+      INSUFFICIENT,
+      ERROR;
+
+      // $FF: synthetic method
+      private static Result[] $values() {
+         return new Result[]{OK, INSUFFICIENT, ERROR};
+      }
+   }
+
+   private static final class Debit {
+      final String id;
+      final UUID from;
+      final UUID to;
+      final String currency;
+      final double amount;
+      final double def;
+      boolean started;
+      boolean cancelled;
+      boolean done;
+      boolean abandoned;
+      Result result;
+
+      Debit(String id, UUID from, UUID to, String currency, double amount, double def) {
+         this.result = EconomyService.Result.ERROR;
+         this.id = id;
+         this.from = from;
+         this.to = to;
+         this.currency = currency;
+         this.amount = amount;
+         this.def = def;
+      }
+   }
+
+   private static final class Task {
+      final String id;
+      final List<Storage.Op> ops;
+      final UUID refresh;
+      final boolean replayed;
+      final Debit debit;
+
+      Task(String id, List<Storage.Op> ops, UUID refresh, boolean replayed) {
+         this(id, ops, refresh, replayed, (Debit)null);
+      }
+
+      Task(String id, List<Storage.Op> ops, UUID refresh, boolean replayed, Debit debit) {
+         this.id = id;
+         this.ops = ops;
+         this.refresh = refresh;
+         this.replayed = replayed;
+         this.debit = debit;
+      }
+   }
 }

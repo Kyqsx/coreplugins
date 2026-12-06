@@ -22,20 +22,18 @@ export function BugsPage({ library }: { library: LibraryItem[] }) {
         <span className="bug-intro-icon"><i className="fa-solid fa-lightbulb" aria-hidden="true" /></span>
         <p><b>Encontrou algo que não está funcionando?</b><span>Conte o que aconteceu, informe onde ocorreu e, se possível, anexe um print ou o <code>latest.log</code>. A equipe responderá por aqui.</span></p>
       </div>
-      <div className="bug-layout">
-        <section className="bug-history" aria-label="Histórico de reports">
-          <header className="bug-section-head">
-            <div><span className="kicker-sm">Acompanhamento</span><h2>Seus reports</h2></div>
-            {ready && bugs.length > 0 && <span className="bug-count">{bugs.length} {bugs.length === 1 ? 'report' : 'reports'}</span>}
-          </header>
-          {!ready && <div className="bug-loading"><i className="fa-solid fa-hourglass-half" aria-hidden="true" /> Carregando seus reports…</div>}
-          {ready && bugs.length === 0 && !err && <EmptyBox icon="fa-bug" text="Você ainda não enviou nenhum report." />}
-          {bugs.map(b => <BugCard key={b.id} bug={b} />)}
-        </section>
-        <aside className="bug-compose" aria-label="Novo report">
-          <BugForm library={library} onCreated={b => setBugs(prev => [b, ...prev])} />
-        </aside>
-      </div>
+      <aside className="bug-compose" aria-label="Novo report">
+        <BugForm library={library} onCreated={b => setBugs(prev => [b, ...prev])} />
+      </aside>
+      <section className="bug-history" aria-label="Histórico de reports">
+        <header className="bug-section-head">
+          <div><span className="kicker-sm">Acompanhamento</span><h2>Seus reports</h2></div>
+          {ready && bugs.length > 0 && <span className="bug-count">{bugs.length} {bugs.length === 1 ? 'report' : 'reports'}</span>}
+        </header>
+        {!ready && <div className="bug-loading"><i className="fa-solid fa-hourglass-half" aria-hidden="true" /> Carregando seus reports…</div>}
+        {ready && bugs.length === 0 && !err && <EmptyBox icon="fa-bug" text="Você ainda não enviou nenhum report." />}
+        {bugs.map(b => <BugCard key={b.id} bug={b} />)}
+      </section>
     </div>
   );
 }
@@ -123,18 +121,20 @@ function BugForm({ library, onCreated }: { library: LibraryItem[]; onCreated: (b
       </div>
       <p className="muted bug-form-hint">Quanto mais detalhes, mais rápido conseguimos ajudar.</p>
       <label className="f">Título<input type="text" value={title} onChange={e => setTitle(e.target.value)} minLength={5} maxLength={120} placeholder="Ex.: /spawner não abre o menu" required /></label>
-      <label className="f">Plugin <span className="muted">(opcional)</span>
-        <select value={productId} onChange={e => setProductId(e.target.value)}>
-          <option value="">Nenhum / não sei</option>
-          {library.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </label>
-      <label className="f">Onde aconteceu <span className="muted">(opcional)</span>
-        <select value={platform} onChange={e => setPlatform(e.target.value)}>
-          <option value="">Não sei</option>
-          {Object.entries(BUG_PLATFORM).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-        </select>
-      </label>
+      <div className="bug-select-row">
+        <label className="f">Plugin
+          <select value={productId} onChange={e => setProductId(e.target.value)}>
+            <option value="">Nenhum / não sei</option>
+            {library.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+        </label>
+        <label className="f">Onde aconteceu
+          <select value={platform} onChange={e => setPlatform(e.target.value)}>
+            <option value="">Não sei</option>
+            {Object.entries(BUG_PLATFORM).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+        </label>
+      </div>
       <label className="f">O que aconteceu?
         <textarea value={description} onChange={e => setDescription(e.target.value)} minLength={10} maxLength={4000} placeholder="O que você fez, o que esperava e o que aconteceu. Informe a versão do servidor e do plugin, se souber." required />
         <small className="muted">{description.length}/4000</small>

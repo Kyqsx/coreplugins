@@ -7,82 +7,68 @@ import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.plugin.RegisteredServiceProvider;
 
-/**
- * Economia principal do Vault. Só é instanciada quando o Vault está habilitado (os imports do Vault
- * ficam restritos a esta classe). Os plugins de economia do Vault não garantem thread-safety, então
- * tudo roda na thread principal.
- */
 public final class VaultProvider implements EconomyProvider {
+   private Economy eco() {
+      RegisteredServiceProvider<Economy> rsp = Bukkit.getServicesManager().getRegistration(Economy.class);
+      return rsp == null ? null : (Economy)rsp.getProvider();
+   }
 
-    private Economy eco() {
-        RegisteredServiceProvider<Economy> rsp = Bukkit.getServicesManager().getRegistration(Economy.class);
-        return rsp == null ? null : rsp.getProvider();
-    }
+   public String id() {
+      return "vault";
+   }
 
-    @Override
-    public String id() {
-        return "vault";
-    }
+   public String source() {
+      Economy e = this.eco();
+      return "Vault" + (e == null ? "" : " (" + e.getName() + ")");
+   }
 
-    @Override
-    public String source() {
-        Economy e = eco();
-        return "Vault" + (e == null ? "" : " (" + e.getName() + ")");
-    }
+   public String currencyName() {
+      Economy e = this.eco();
+      String n = e == null ? null : e.currencyNamePlural();
+      return n != null && !n.isEmpty() ? n : "dinheiro";
+   }
 
-    @Override
-    public String currencyName() {
-        Economy e = eco();
-        String n = e == null ? null : e.currencyNamePlural();
-        return n == null || n.isEmpty() ? "dinheiro" : n;
-    }
+   public boolean isAvailable() {
+      Economy e = this.eco();
+      return e != null && e.isEnabled();
+   }
 
-    @Override
-    public boolean isAvailable() {
-        Economy e = eco();
-        return e != null && e.isEnabled();
-    }
+   public boolean threadSafe() {
+      return false;
+   }
 
-    @Override
-    public boolean threadSafe() {
-        return false;
-    }
+   public double balance(OfflinePlayer player) {
+      Economy e = this.eco();
+      return e == null ? (double)0.0F : e.getBalance(player);
+   }
 
-    @Override
-    public double balance(OfflinePlayer player) {
-        Economy e = eco();
-        return e == null ? 0D : e.getBalance(player);
-    }
+   public EconomyProvider.Result withdraw(OfflinePlayer player, double amount) {
+      Economy e = this.eco();
+      if (e == null) {
+         return EconomyProvider.Result.ERROR;
+      } else if (!e.has(player, amount)) {
+         return EconomyProvider.Result.INSUFFICIENT;
+      } else {
+         EconomyResponse r = e.withdrawPlayer(player, amount);
+         return r.transactionSuccess() ? EconomyProvider.Result.OK : EconomyProvider.Result.ERROR;
+      }
+   }
 
-    @Override
-    public Result withdraw(OfflinePlayer player, double amount) {
-        Economy e = eco();
-        if (e == null) {
-            return Result.ERROR;
-        }
-        if (!e.has(player, amount)) {
-            return Result.INSUFFICIENT;
-        }
-        EconomyResponse r = e.withdrawPlayer(player, amount);
-        return r.transactionSuccess() ? Result.OK : Result.ERROR;
-    }
+   public boolean deposit(OfflinePlayer player, double amount) {
+      Economy e = this.eco();
+      return e != null && e.depositPlayer(player, amount).transactionSuccess();
+   }
 
-    @Override
-    public boolean deposit(OfflinePlayer player, double amount) {
-        Economy e = eco();
-        return e != null && e.depositPlayer(player, amount).transactionSuccess();
-    }
+   public String format(double amount) {
+      Economy e = this.eco();
 
-    @Override
-    public String format(double amount) {
-        Economy e = eco();
-        try {
-            if (e != null) {
-                return e.format(amount);
-            }
-        } catch (Throwable ignored) {
-            // cai para o formato simples
-        }
-        return Amounts.letter(amount);
-    }
+      try {
+         if (e != null) {
+            return e.format(amount);
+         }
+      } catch (Throwable var5) {
+      }
+
+      return Amounts.letter(amount);
+   }
 }

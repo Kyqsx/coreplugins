@@ -83,6 +83,12 @@ drops:
       collect: true      # permitir coletar em item pelo menu
       item:
         material: LEATHER
+        name: '&f&lCouro de Vaca'
+        lore:
+          - '&7Drop do {type}&7.'
+          - ''
+          - '&8Guarde de volta no gerador'
+          - '&8para poder vendê-lo.'
       price:
         currency: auto
         amount: 100.0
@@ -92,6 +98,12 @@ drops:
       collect: true
       item:
         material: BEEF
+        name: '&c&lCarne Crua de Vaca'
+        lore:
+          - '&7Drop do {type}&7.'
+          - ''
+          - '&8Guarde de volta no gerador'
+          - '&8para poder vendê-lo.'
       price:
         currency: auto
         amount: 150.0

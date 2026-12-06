@@ -7,102 +7,105 @@ import br.com.coreplugins.server.store.StoreProperties;
 import br.com.coreplugins.server.store.model.Entitlement;
 import br.com.coreplugins.server.store.repo.EntitlementRepository;
 import br.com.coreplugins.server.web.ApiException;
-import org.springframework.stereotype.Service;
-
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import org.springframework.stereotype.Service;
 
-/**
- * A Área do Cliente: cadastrar IP:porta, trocar IP e marcar os plugins ("Atualizar"). Tudo restrito ao dono e só
- * com plugins que ele comprou — é aqui que "pagou → liberado" vira a autorização que o loader consulta.
- */
 @Service
 public class StoreServerService {
+   private final AdminService admin;
+   private final AuthorizedServerRepository servers;
+   private final EntitlementRepository entitlements;
+   private final StoreProperties props;
 
-    /** Plugin marcado no servidor; {@code version} vazia = acompanhar a mais recente. */
-    public record Selection(String productId, String version) {
-    }
+   public StoreServerService(AdminService admin, AuthorizedServerRepository servers, EntitlementRepository entitlements, StoreProperties props) {
+      this.admin = admin;
+      this.servers = servers;
+      this.entitlements = entitlements;
+      this.props = props;
+   }
 
-    private final AdminService admin;
-    private final AuthorizedServerRepository servers;
-    private final EntitlementRepository entitlements;
-    private final StoreProperties props;
+   public List list(Long customerId) {
+      return this.admin.listServers(customerId);
+   }
 
-    public StoreServerService(AdminService admin, AuthorizedServerRepository servers,
-                              EntitlementRepository entitlements, StoreProperties props) {
-        this.admin = admin;
-        this.servers = servers;
-        this.entitlements = entitlements;
-        this.props = props;
-    }
+   public AdminService.ServerView create(Long customerId, String ip, Integer port, String label) {
+      if (this.servers.findByCustomerId(customerId).size() >= this.props.maxServersPerCustomer()) {
+         throw ApiException.bad("Limite de " + this.props.maxServersPerCustomer() + " servidores por conta.");
+      } else {
+         return this.admin.createServer(customerId, requireIp(ip), requirePort(port), cleanLabel(label), List.of());
+      }
+   }
 
-    public List<AdminService.ServerView> list(Long customerId) {
-        return admin.listServers(customerId);
-    }
+   public AdminService.ServerView changeAddress(Long customerId, Long serverId, String ip, Integer port, String label) {
+      this.owned(customerId, serverId);
+      return this.admin.updateAddress(serverId, requireIp(ip), requirePort(port), cleanLabel(label));
+   }
 
-    public AdminService.ServerView create(Long customerId, String ip, Integer port, String label) {
-        if (servers.findByCustomerId(customerId).size() >= props.maxServersPerCustomer()) {
-            throw ApiException.bad("Limite de " + props.maxServersPerCustomer() + " servidores por conta.");
-        }
-        return admin.createServer(customerId, requireIp(ip), requirePort(port), cleanLabel(label), List.of());
-    }
+   public void delete(Long customerId, Long serverId) {
+      this.owned(customerId, serverId);
+      this.admin.deleteServer(serverId);
+   }
 
-    public AdminService.ServerView changeAddress(Long customerId, Long serverId, String ip, Integer port) {
-        owned(customerId, serverId);
-        return admin.updateAddress(serverId, requireIp(ip), requirePort(port));
-    }
+   public AdminService.ServerView setProducts(Long customerId, Long serverId, List<Selection> selections) {
+      this.owned(customerId, serverId);
+      Set<String> mine = new HashSet<>();
 
-    /** Exclui o servidor do cliente (e os plugins marcados nele). Só o dono consegue. */
-    public void delete(Long customerId, Long serverId) {
-        owned(customerId, serverId);
-        admin.deleteServer(serverId);
-    }
+      for(Entitlement e : this.entitlements.findByCustomerId(customerId)) {
+         mine.add(e.getProductId());
+      }
 
-    public AdminService.ServerView setProducts(Long customerId, Long serverId, List<Selection> selections) {
-        owned(customerId, serverId);
-        Set<String> mine = new HashSet<>();
-        for (Entitlement e : entitlements.findByCustomerId(customerId)) {
-            mine.add(e.getProductId());
-        }
-        List<AdminService.ProductGrantReq> grants = new ArrayList<>();
-        for (Selection sel : selections == null ? List.<Selection>of() : selections) {
-            if (sel == null || sel.productId() == null || !mine.contains(sel.productId())) {
-                throw ApiException.bad("Você não possui o plugin '" + (sel == null ? "" : sel.productId()) + "'.");
-            }
-            grants.add(new AdminService.ProductGrantReq(sel.productId(), null, sel.version()));
-        }
-        return admin.setProducts(serverId, grants);
-    }
+      List<AdminService.ProductGrantReq> grants = new ArrayList<>();
 
-    private AuthorizedServer owned(Long customerId, Long serverId) {
-        AuthorizedServer s = servers.findById(serverId).orElseThrow(() -> ApiException.notFound("Servidor não encontrado."));
-        if (!s.getCustomerId().equals(customerId)) {
-            throw ApiException.notFound("Servidor não encontrado.");
-        }
-        return s;
-    }
+      for(Selection sel : selections == null ? List.<Selection>of() : selections) {
+         if (sel == null || sel.productId() == null || !mine.contains(sel.productId())) {
+            String var10000 = sel == null ? "" : sel.productId();
+            throw ApiException.bad("Você não possui o plugin '" + var10000 + "'.");
+         }
 
-    private static String requireIp(String ip) {
-        if (ip == null || ip.isBlank() || ip.length() > 64) {
-            throw ApiException.bad("Informe o IP do servidor.");
-        }
-        return ip.trim();
-    }
+         grants.add(new AdminService.ProductGrantReq(sel.productId(), (Instant)null, sel.version()));
+      }
 
-    private static int requirePort(Integer port) {
-        if (port == null || port < 1 || port > 65535) {
-            throw ApiException.bad("Porta inválida (1 a 65535).");
-        }
-        return port;
-    }
+      return this.admin.setProducts(serverId, grants);
+   }
 
-    private static String cleanLabel(String label) {
-        if (label == null) {
-            return null;
-        }
-        String l = label.trim();
-        return l.isEmpty() ? null : l.substring(0, Math.min(l.length(), 60));
-    }
+   private AuthorizedServer owned(Long customerId, Long serverId) {
+      AuthorizedServer s = (AuthorizedServer)this.servers.findById(serverId).orElseThrow(() -> ApiException.notFound("Servidor não encontrado."));
+      if (!s.getCustomerId().equals(customerId)) {
+         throw ApiException.notFound("Servidor não encontrado.");
+      } else {
+         return s;
+      }
+   }
+
+   private static String requireIp(String ip) {
+      if (ip != null && !ip.isBlank() && ip.length() <= 64) {
+         return ip.trim();
+      } else {
+         throw ApiException.bad("Informe o IP do servidor.");
+      }
+   }
+
+   private static int requirePort(Integer port) {
+      if (port != null && port >= 1 && port <= 65535) {
+         return port;
+      } else {
+         throw ApiException.bad("Porta inválida (1 a 65535).");
+      }
+   }
+
+   private static String cleanLabel(String label) {
+      if (label == null) {
+         return null;
+      } else {
+         String l = label.trim();
+         return l.isEmpty() ? null : l.substring(0, Math.min(l.length(), 60));
+      }
+   }
+
+   public static record Selection(String productId, String version) {
+   }
 }

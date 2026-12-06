@@ -1,0 +1,30 @@
+# Achado M-02 (pentest v3) — primeira camada: /api/admin/** só para IPs conhecidos.
+# A segunda camada está no app (license.admin-allowed-ips / ADMIN_ALLOWED_IPS, filtro AdminIpFilter): se um dia o
+# Caddy for trocado ou contornado, o Spring continua respondendo 404 para IP fora da lista.
+#
+# Como usar (Caddy 2.7+): salve como /etc/caddy/admin-guard.caddy, EDITE a lista de IPs abaixo e, no Caddyfile:
+#
+#     coreplugins.com.br {
+#         import admin_guard
+#         reverse_proxy 127.0.0.1:8080
+#     }
+#
+# (com o `import /etc/caddy/admin-guard.caddy` no topo do Caddyfile, fora do bloco do site). Depois: caddy reload.
+#
+# client_ip, e não remote_ip: se um dia houver Cloudflare na frente, basta declarar trusted_proxies (veja
+# `servers { trusted_proxies ... }`) que o IP real do visitante passa a valer, sem mexer aqui.
+
+(admin_guard) {
+	# 1) Tudo que cai em /api/admin: o matcher `path` do Caddy já limpa //, /./ e /../ e ignora maiúsculas/minúsculas,
+	#    e o * cobre /api/admin, /api/admin/x e /api/admin;x=1/x. Quem não está na lista recebe 404, como rota inexistente.
+	@admin_fora {
+		path /api/admin*
+		not client_ip 203.0.113.7 100.64.0.0/10
+	}
+	respond @admin_fora 404
+
+	# 2) ";" no caminho ("/api;x=1/admin/...", parâmetro de caminho): o Tomcat descarta o trecho e roteia mesmo assim,
+	#    então o matcher acima não veria. Nenhuma rota legítima usa ";" — nega para todo mundo.
+	@matrix path_regexp semicolon ;
+	respond @matrix 404
+}

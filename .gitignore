@@ -10,3 +10,7 @@ Comandos de inicializ*
 start.ps1
 *.zip
 .env
+*.p12
+*.jks
+release/*.p12
+release/*.jks

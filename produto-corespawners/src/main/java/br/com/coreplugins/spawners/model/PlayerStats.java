@@ -4,86 +4,83 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-/**
- * Contadores acumulados de um jogador (mobs mortos e vendas). Os métodos são sincronizados porque o
- * PlaceholderAPI pode ler daqui fora da thread principal.
- */
 public final class PlayerStats {
+   public final UUID id;
+   private String name;
+   private long kills;
+   private long soldItems;
+   private final Map<String, Double> sales = new HashMap();
+   public transient volatile boolean dirty;
 
-    public final UUID id;
-    private String name;
-    private long kills;
-    private long soldItems;
-    private final Map<String, Double> sales = new HashMap<String, Double>();
-    public transient volatile boolean dirty;
+   public PlayerStats(UUID id, String name) {
+      this.id = id;
+      this.name = name == null ? "?" : name;
+   }
 
-    public PlayerStats(UUID id, String name) {
-        this.id = id;
-        this.name = name == null ? "?" : name;
-    }
+   public synchronized String name() {
+      return this.name;
+   }
 
-    public synchronized String name() {
-        return name;
-    }
+   public synchronized void name(String n) {
+      if (n != null && !n.isEmpty() && !n.equals(this.name)) {
+         this.name = n;
+         this.dirty = true;
+      }
 
-    public synchronized void name(String n) {
-        if (n != null && !n.isEmpty() && !n.equals(name)) {
-            name = n;
-            dirty = true;
-        }
-    }
+   }
 
-    public synchronized long kills() {
-        return kills;
-    }
+   public synchronized long kills() {
+      return this.kills;
+   }
 
-    public synchronized long soldItems() {
-        return soldItems;
-    }
+   public synchronized long soldItems() {
+      return this.soldItems;
+   }
 
-    /** Total vendido na moeda (id da moeda, minúsculo). */
-    public synchronized double sales(String currency) {
-        Double v = sales.get(currency);
-        return v == null ? 0D : v;
-    }
+   public synchronized double sales(String currency) {
+      Double v = (Double)this.sales.get(currency);
+      return v == null ? (double)0.0F : v;
+   }
 
-    public synchronized Map<String, Double> salesCopy() {
-        return new HashMap<String, Double>(sales);
-    }
+   public synchronized Map<String, Double> salesCopy() {
+      return new HashMap(this.sales);
+   }
 
-    public synchronized void addKills(long n) {
-        if (n > 0) {
-            kills += n;
-            dirty = true;
-        }
-    }
+   public synchronized void addKills(long n) {
+      if (n > 0L) {
+         this.kills += n;
+         this.dirty = true;
+      }
 
-    public synchronized void addSold(long items, String currency, double value) {
-        if (items > 0) {
-            soldItems += items;
-            dirty = true;
-        }
-        if (currency != null && value > 0D) {
-            sales.put(currency, sales(currency) + value);
-            dirty = true;
-        }
-    }
+   }
 
-    /** Carga do banco (não marca como alterado). */
-    public synchronized void load(long kills, long soldItems) {
-        this.kills = kills;
-        this.soldItems = soldItems;
-    }
+   public synchronized void addSold(long items, String currency, double value) {
+      if (items > 0L) {
+         this.soldItems += items;
+         this.dirty = true;
+      }
 
-    public synchronized void loadSale(String currency, double total) {
-        sales.put(currency, total);
-    }
+      if (currency != null && value > (double)0.0F) {
+         this.sales.put(currency, this.sales(currency) + value);
+         this.dirty = true;
+      }
 
-    public synchronized PlayerStats snapshot() {
-        PlayerStats c = new PlayerStats(id, name);
-        c.kills = kills;
-        c.soldItems = soldItems;
-        c.sales.putAll(sales);
-        return c;
-    }
+   }
+
+   public synchronized void load(long kills, long soldItems) {
+      this.kills = kills;
+      this.soldItems = soldItems;
+   }
+
+   public synchronized void loadSale(String currency, double total) {
+      this.sales.put(currency, total);
+   }
+
+   public synchronized PlayerStats snapshot() {
+      PlayerStats c = new PlayerStats(this.id, this.name);
+      c.kills = this.kills;
+      c.soldItems = this.soldItems;
+      c.sales.putAll(this.sales);
+      return c;
+   }
 }

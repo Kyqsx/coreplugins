@@ -1,6 +1,6 @@
 name: coreSpawners
 main: br.com.coreplugins.spawners.SpawnersProduct
-version: ${project.version}
+version: 1.0.0
 api-version: "1.13"
 authors: [CorePlugins]
 description: Geradores de mobs com stack, drops, venda e upgrades. Detecta o coreEconomias sozinho.
@@ -24,8 +24,18 @@ permissions:
       corespawners.autosell: true
       corespawners.upgrade: true
       corespawners.booster: true
+      corespawners.booster.give: true
+      corespawners.give: true
+      corespawners.list: true
+      corespawners.economies: true
+      corespawners.reload: true
       corespawners.friends: true
+      corespawners.friends.add: true
+      corespawners.friends.remove: true
       corespawners.toggle: true
+      corespawners.toggle.status: true
+      corespawners.toggle.public: true
+      corespawners.toggle.hologram: true
       corespawners.pack: true
       corespawners.egg: true
       corespawners.top: true
@@ -59,11 +69,48 @@ permissions:
     description: Aplicar boosters no gerador
     default: true
   corespawners.friends:
-    description: Gerenciar os amigos do gerador
+    description: Gerenciar os amigos do gerador (adicionar e remover)
+    default: true
+    children:
+      corespawners.friends.add: true
+      corespawners.friends.remove: true
+  corespawners.friends.add:
+    description: Adicionar amigos ao gerador
+    default: true
+  corespawners.friends.remove:
+    description: Remover amigos do gerador
     default: true
   corespawners.toggle:
-    description: Ligar/desligar o gerador, o modo público e o holograma
+    description: Ligar/desligar o gerador, o modo público e o holograma (os três abaixo)
     default: true
+    children:
+      corespawners.toggle.status: true
+      corespawners.toggle.public: true
+      corespawners.toggle.hologram: true
+  corespawners.toggle.status:
+    description: Ligar/desligar o gerador
+    default: true
+  corespawners.toggle.public:
+    description: Ligar/desligar o modo público
+    default: true
+  corespawners.toggle.hologram:
+    description: Ligar/desligar o holograma
+    default: true
+  corespawners.give:
+    description: /spawners give
+    default: op
+  corespawners.booster.give:
+    description: /spawners booster (entregar boosters)
+    default: op
+  corespawners.list:
+    description: /spawners list
+    default: op
+  corespawners.economies:
+    description: /spawners economies
+    default: op
+  corespawners.reload:
+    description: /spawners reload
+    default: op
   corespawners.pack:
     description: Shift para colocar o pack inteiro e shift + botão direito no ar para juntar os geradores
     default: true

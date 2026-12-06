@@ -1,0 +1,272 @@
+# ---------------------------------------------------------------
+# coreMinas - picareta customizada
+# Entregue ao jogador quando ele chega na mina pelo /mina ir. Inquebravel, sobe de nivel
+# conforme ele mina (energia) e evolui encantamentos pagando com "blocos" (cada bloco
+# minerado vale 1 bloco). O progresso fica salvo no banco, por jogador.
+# /minaadmin reload recarrega este arquivo.
+# ---------------------------------------------------------------
+
+prefixo: '&8[&bcoreMinas&8] '
+
+picareta:
+  # false = nao entrega a picareta
+  ativar: true
+  # Moeda usada para evoluir os encantamentos no menu da picareta:
+  #   blocos = cada bloco minerado vale 1 (padrao)
+  #   ou o id de uma economia detectada: coins (coreEconomias), vault, playerpoints, auto (a economia padrao)...
+  # Cada encantamento pode ter a sua propria: coloque "moeda: gems" dentro dele (veja /minaadmin economias).
+  moeda: blocos
+  # Slot da hotbar (0 a 8). -1 = o slot que o jogador estiver segurando.
+  slot: 0
+  # Atualiza o nome/descricao da picareta a cada X blocos quebrados (e sempre que sobe de nivel).
+  atualizar-a-cada: 10
+  item:
+    material: DIAMOND_PICKAXE
+    nome: '&bPicareta &6[{quebrados}]'
+    # A PRIMEIRA linha identifica a picareta: precisa ser fixa (sem {placeholders}).
+    # Placeholders: {nivel} {energia} {proxima} {barra} {quebrados} {blocos}
+    # {encantos} vira uma linha por encantamento que o jogador tem.
+    lore:
+      - '&7Inquebrável ∞'
+      - '{encantos}'
+      - ''
+      - ' &fNível: &7{nivel}'
+      - ' &fEnergia: &7{energia}/{proxima} &f({barra}&f)'
+    formato-encanto: ' &7{nome} &f{nivel}'
+    sem-encantos: ' &8Nenhum encantamento'
+  energia:
+    ativar: true
+    # energia ganha por bloco quebrado
+    por-bloco: 1
+    # energia para o proximo nivel = por-nivel x (nivel atual + 1)
+    por-nivel: 1000
+    # ao subir de nivel, sorteia 1 nivel de um encantamento que ainda nao esta no maximo
+    encantamento-aleatorio: true
+
+# Efeitos dos encantamentos (os nomes dos encantamentos abaixo sao fixos: Eficiencia, Fortuna,
+# Multiplicador, Explosao, Laser, Esfera, Destruidor, Nuclear, Furadeira, Linear e X.
+# Apague os que nao for usar). Os de area so quebram blocos DENTRO da mina e cada um sorteia a
+# sua chance (nivel x chance-por-nivel, maximo 100%) a cada bloco que o jogador quebra.
+efeitos:
+  # Fortuna: cada nivel soma isso ao multiplicador de ganhos (pagamento e drops). 0.1 = +10%
+  fortuna-por-nivel: 0.1
+  # Multiplicador: cada nivel soma isso ao multiplicador de ganhos. 0.02 = +2%
+  multiplicador-por-nivel: 0.02
+  explosao:
+    # chance (%) por nivel de quebrar tambem os blocos ao redor (maximo 100%)
+    chance-por-nivel: 0.5
+    # raio do cubo ao redor do bloco (1 = 3x3x3, 2 = 5x5x5)
+    raio: 1
+  # maximo de blocos extras quebrados por bloco minerado (soma de todos os encantamentos de area)
+  limite-blocos: 4096
+  laser:
+    chance-por-nivel: 0.5
+    # comprimento da linha reta na direcao em que o jogador olha (ate 256)
+    comprimento: 15
+  esfera:
+    chance-por-nivel: 0.3
+    # raio da esfera (ate 16)
+    raio: 3
+  destruidor:
+    chance-por-nivel: 0.2
+    # raio do cubo (2 = 5x5x5, ate 8)
+    raio: 2
+  nuclear:
+    # quebra a camada inteira da mina na altura do bloco
+    chance-por-nivel: 0.1
+  furadeira:
+    chance-por-nivel: 0.4
+    # quantos blocos para baixo (-1 = ate o fundo da mina)
+    profundidade: -1
+  linear:
+    chance-por-nivel: 0.5
+    # blocos para cada lado, em linha horizontal perpendicular ao olhar (-1 = mina inteira)
+    alcance: 10
+  x:
+    chance-por-nivel: 0.4
+    # tamanho de cada diagonal do X, no plano a frente do jogador (ate 64)
+    alcance: 5
+
+encantamentos:
+  Eficiencia:
+    nome: 'Eficiência'
+    # moeda: coins   (opcional: troca a moeda so deste encantamento)
+    icone: DIAMOND_PICKAXE
+    descricao:
+      - '&7Você minera com mais agilidade.'
+    # -1 = sem limite
+    maximo: 50
+    # nivel da picareta necessario para evoluir este encantamento
+    nivel-picareta: 0
+    # custo (em blocos) do nivel N = custo-base + (N - 1) x custo-por-nivel
+    custo-base: 100
+    custo-por-nivel: 50
+    # peso no sorteio ao subir de nivel
+    chance: 10
+  Fortuna:
+    nome: 'Fortuna'
+    icone: GOLD_INGOT
+    descricao:
+      - '&7Aumenta o que você ganha em cada bloco.'
+    maximo: 100
+    nivel-picareta: 0
+    custo-base: 200
+    custo-por-nivel: 100
+    chance: 10
+  Explosao:
+    nome: 'Explosão'
+    icone: TNT
+    descricao:
+      - '&7Chance de quebrar os blocos ao redor.'
+    maximo: 100
+    nivel-picareta: 2
+    custo-base: 500
+    custo-por-nivel: 250
+    chance: 10
+  Multiplicador:
+    nome: 'Multiplicador'
+    icone: EMERALD
+    descricao:
+      - '&7Multiplica seus ganhos por bloco.'
+    maximo: 100
+    nivel-picareta: 1
+    custo-base: 300
+    custo-por-nivel: 150
+    chance: 10
+  Laser:
+    nome: 'Laser'
+    icone: BLAZE_ROD
+    descricao:
+      - '&7Chance de quebrar uma linha reta'
+      - '&7na direção em que você olha.'
+    maximo: 50
+    nivel-picareta: 3
+    custo-base: 800
+    custo-por-nivel: 400
+    chance: 8
+  Esfera:
+    nome: 'Esfera'
+    icone: ENDER_PEARL
+    descricao:
+      - '&7Chance de quebrar uma esfera'
+      - '&7de blocos ao redor.'
+    maximo: 50
+    nivel-picareta: 5
+    custo-base: 1500
+    custo-por-nivel: 750
+    chance: 6
+  Destruidor:
+    nome: 'Destruidor'
+    icone: DIAMOND_BLOCK
+    descricao:
+      - '&7Chance de destruir um cubo grande'
+      - '&7de blocos ao redor.'
+    maximo: 50
+    nivel-picareta: 6
+    custo-base: 2000
+    custo-por-nivel: 1000
+    chance: 5
+  Nuclear:
+    nome: 'Nuclear'
+    icone: BEACON
+    descricao:
+      - '&7Chance rara de quebrar a camada'
+      - '&7inteira da mina.'
+    maximo: 20
+    nivel-picareta: 8
+    custo-base: 5000
+    custo-por-nivel: 2500
+    chance: 2
+  Furadeira:
+    nome: 'Furadeira'
+    icone: HOPPER
+    descricao:
+      - '&7Chance de furar uma coluna'
+      - '&7para baixo.'
+    maximo: 50
+    nivel-picareta: 4
+    custo-base: 1000
+    custo-por-nivel: 500
+    chance: 7
+  Linear:
+    nome: 'Linear'
+    icone: ARROW
+    descricao:
+      - '&7Chance de quebrar uma linha'
+      - '&7de lado a lado.'
+    maximo: 50
+    nivel-picareta: 3
+    custo-base: 800
+    custo-por-nivel: 400
+    chance: 8
+  X:
+    nome: 'X'
+    icone: NETHER_STAR
+    descricao:
+      - '&7Chance de quebrar os blocos'
+      - '&7em formato de X.'
+    maximo: 50
+    nivel-picareta: 4
+    custo-base: 1000
+    custo-por-nivel: 500
+    chance: 7
+
+
+menu:
+  titulo: '&8Picareta - Evoluir'
+  # 3 a 6 linhas
+  linhas: 5
+  # slot de cada encantamento (os que ficarem sem slot vao para o proximo espaco livre)
+  slots:
+    Eficiencia: 10
+    Fortuna: 11
+    Multiplicador: 12
+    Explosao: 14
+    Esfera: 15
+    Destruidor: 16
+    Laser: 19
+    Linear: 20
+    X: 21
+    Furadeira: 23
+    Nuclear: 24
+  perfil:
+    slot: 40
+    material: PAPER
+    nome: '&a{jogador}'
+    lore:
+      - ''
+      - ' &fNível da picareta: &b{nivel}'
+      - ' &fEnergia: &b{energia}&f/&b{proxima} &f({barra}&f)'
+      - ' &fBlocos: &b{blocos}'
+      - ' &fBlocos quebrados: &b{quebrados}'
+      - ''
+  item:
+    nome: '&a{nome}'
+    # {descricao} vira as linhas da descricao do encantamento. {status} vira uma das 3 linhas abaixo.
+    lore:
+      - '{descricao}'
+      - ''
+      - ' &f> Nível: &b{atual}&f/&b{maximo}'
+      - ' &f> Custo: &a{custo} {moeda}'
+      - ' &f> Nível da picareta necessário: &a{nivel_necessario}'
+      - ''
+      - '{status}'
+  status:
+    pode:
+      - '&aBotão &fesquerdo &apara evoluir 1x'
+      - '&aBotão &fdireito &apara evoluir 10x'
+      - '&aShift + clique &apara evoluir o possível'
+    nao-pode: '&cVocê não tem saldo ou nível suficientes.'
+    maximo: '&cVocê já está no máximo.'
+
+mensagens:
+  entregue: '&aVocê recebeu a sua picareta. Clique com o botão direito nela para evoluir.'
+  evoluiu: '&bSua picareta evoluiu para o nível &f{nivel}&b!'
+  evoluiu-encanto: '&bEncantamento adquirido: &f+1 nível de {encantamento}&b.'
+  sem-blocos: '&cVocê não tem saldo suficiente. Custo: &f{custo} {moeda}&c.'
+  nivel-insuficiente: '&cSua picareta precisa estar no nível &f{nivel}&c para evoluir {encantamento}&c.'
+  maximo: '&cO encantamento {encantamento}&c já está no máximo.'
+  comprado: '&aVocê evoluiu &f{encantamento} &a+{qtd} (nível &f{atual}&a) por &f{custo} {moeda}&a.'
+  moeda-indisponivel: '&cA moeda &f{moeda}&c não está disponível ou não permite cobrar. Avise um administrador.'
+  unidade-blocos: 'blocos'
+  nao-carregou: '&cSeus dados ainda estão carregando. Tente de novo em instantes.'

@@ -1,0 +1,142 @@
+# Mensagens do corePlots. Cores com &, hex com &#RRGGBB. Placeholders entre {chaves}.
+# Para ocultar uma mensagem deixe o texto vazio ("").
+
+sim: "sim"
+nao: "não"
+ligado: "&aligado"
+desligado: "&cdesligado"
+nenhuma: "nenhuma"
+selecionado: "&a✔ Selecionado"
+nao-selecionado: "&8Não selecionado"
+
+papel:
+  dono: "&6Dono"
+  confiavel: "&aConfiável"
+  membro: "&eMembro"
+  negado: "&cNegado"
+  visitante: "&7Visitante"
+
+# --- geral
+banco-indisponivel: "&cO banco de dados está indisponível. Avise um administrador."
+mundo-nao-criado: "&cO mundo de terrenos ainda não foi criado. Peça a um administrador."
+mundo-ja-criado: "&cO mundo de terrenos já foi criado."
+mundo-atualizado: "&aValores gravados. Chunks novos já nascem com eles; o que já foi gerado continua como estava."
+geometria-travada: "&cTamanho, rua e deslocamento só mudam enquanto não existir nenhum terreno com dono."
+regenerando-em-andamento: "&cO mundo está sendo regenerado. Aguarde terminar."
+regenerando-inicio: "&eRegenerando {total} chunks em segundo plano. Terrenos com dono não são tocados."
+regenerando-progresso: "&7Regenerando... &f{pct}%"
+regenerado: "&aRegeneração concluída ({total} chunks)."
+digite-numero: "&eDigite no chat o novo valor de &f{rotulo} &e(atual {valor}, de {min} a {max})."
+digite-bloco: "&eDigite no chat o bloco de &f{rotulo} &e(atual: {atual}). Ex.: &fstone &eou mistura &fstone:50,andesite:50"
+digite-bloco-camada: "&eDigite no chat o bloco de &f{rotulo} &e(atual: {atual}). Ex.: &fdirt&e. Digite &fnenhuma &epara não usar camada."
+digite-cancelar: "&7Digite &fcancelar &7para desistir."
+cancelado: "&7Cancelado."
+numero-invalido: "&c'{texto}' não é um número."
+bloco-invalido: "&c'{texto}' não é um bloco válido."
+valor-ajustado: "&a{rotulo}: &f{valor}"
+mundo-falhou: "&cNão foi possível criar o mundo. Veja o console."
+mundo-criado: "&aMundo &f{nome} &acriado (terreno {tamanho}x{tamanho}, rua {rua}). Ele é gerado infinitamente conforme você anda."
+sem-permissao: "&cVocê não tem permissão para isso. &7({permissao})"
+so-jogador: "&cApenas jogadores podem usar este comando."
+mundo-errado: "&cVocê precisa estar no mundo de terrenos."
+fora-de-terreno: "&cFique dentro de um terreno (não na rua) para fazer isso."
+terreno-sem-dono: "&cEste terreno não tem dono."
+nao-e-seu: "&cEste terreno não é seu."
+terreno-limpando: "&cEste terreno está sendo limpo. Aguarde um instante."
+jogador-offline: "&cO jogador {jogador} não está online."
+jogador-sem-terreno: "&c{jogador} não tem terreno."
+terreno-inexistente: "&cVocê não tem o terreno número {n}."
+recarregado: "&aConfiguração recarregada."
+
+# --- adquirir
+adquirido: "&aTerreno &f{id} &aadquirido por &f{preco}&a!"
+terreno-ocupado: "&cEste terreno já tem dono."
+limite: "&cVocê atingiu o limite de {limite} terreno(s)."
+sem-saldo: "&cSaldo insuficiente. Preço: &f{preco}"
+economia-indisponivel: "&cNenhuma economia foi detectada. Avise um administrador."
+sem-terreno-livre: "&cNão há terreno livre agora."
+sem-terrenos: "&cVocê ainda não tem terreno. Abra o menu com /plot para adquirir um."
+
+# --- teleporte
+teleportado: "&aTeleportado para o terreno &f{id} &a(dono: {dono})."
+entrada-negada: "&cVocê não pode entrar neste terreno."
+casa-definida: "&aPonto de teleporte do terreno atualizado."
+
+# --- proteção
+sem-construir: "&cVocê não pode construir aqui."
+sem-usar: "&cVocê não pode usar isso aqui."
+pvp-desligado: "&cPvP desligado neste terreno."
+
+# --- entrar / sair (action bar)
+entrou-terreno: "&aTerreno &f{id} &7- dono: &f{dono}"
+entrou-livre: "&eTerreno &f{id} &7- livre para adquirir"
+saiu-do-terreno: "&7Rua"
+
+# --- membros
+papel-definido: "&a{jogador} agora é &f{papel}&a."
+removido-do-terreno: "&a{jogador} foi removido das listas do terreno."
+alvo-e-dono: "&cEste jogador é o dono do terreno."
+nao-pode-expulsar: "&cVocê não pode expulsar este jogador."
+nao-esta-no-terreno: "&c{jogador} não está no seu terreno."
+expulso: "&a{jogador} foi expulso do terreno."
+voce-foi-expulso: "&cVocê foi retirado do terreno {id}."
+
+# --- flags / bioma / borda
+flag-alterada: "&a{flag}: {valor}"
+bioma-alterado: "&aBioma alterado para &f{bioma}&a. Relogue para ver a cor nova."
+bioma-invalido: "&cBioma inválido."
+borda-alterada: "&aBorda do terreno alterada."
+parede-alterada: "&aParede do terreno alterada."
+parede-padrao: "&aParede do terreno voltou ao padrão."
+bloco-invalido: "&cBloco inválido. Use um bloco inteiro e sólido (ex.: STONE_BRICKS)."
+recurso-desativado: "&cEste recurso está desativado neste servidor."
+
+# --- mesclar / separar
+mesclando: "&eMesclando terrenos..."
+mesclado: "&aTerrenos &f{a} &ae &f{b} &amesclados."
+separando: "&eSeparando terrenos..."
+separado: "&aTerreno {id} separado."
+nao-mesclado: "&cEste terreno não está mesclado nessa direção."
+mesclar-ja: "&eJá está mesclado nessa direção."
+mesclar-sem-vizinho: "&cVocê não tem um terreno vizinho ao {direcao}."
+mesclar-outro-dono: "&cO terreno ao {direcao} é de outro jogador."
+mesclar-a-venda: "&cTerrenos à venda não podem ser mesclados."
+mesclar-limite: "&cA mesclagem passaria do limite de {limite} terrenos juntos."
+separe-antes: "&cSepare o terreno antes (/plot separar)."
+
+# --- limpar / abandonar
+limpando: "&eLimpando o terreno..."
+limpo: "&aTerreno {id} limpo."
+abandonando: "&eAbandonando o terreno e limpando..."
+abandonado: "&aTerreno {id} abandonado e limpo."
+
+# --- mercado
+preco-invalido: "&cInforme um preço maior que zero."
+a-venda: "&aTerreno {id} à venda por &f{preco}&a."
+venda-cancelada: "&eVenda do terreno {id} cancelada."
+nao-esta-a-venda: "&cEste terreno não está à venda."
+ja-e-seu: "&cEste terreno já é seu."
+comprado: "&aVocê comprou o terreno &f{id} &apor &f{preco}&a."
+vendido: "&aSeu terreno {id} foi vendido para {comprador}. Você recebeu &f{preco}&a."
+
+# --- admin
+dono-alterado: "&aO dono do terreno {id} agora é {jogador}."
+
+# --- uso
+uso: "&eUse /plot para abrir o menu. Subcomandos: adquirir, auto, casa, visitar, info, confiar, membro, negar, remover, expulsar, limpar, abandonar, vender, comprar, bioma, flag, definircasa, lista, mercado, mesclar, separar, borda, parede."
+uso-mesclar: "&eUso: /plot mesclar <norte|sul|leste|oeste> (sem argumento abre o menu)"
+uso-separar: "&eUso: /plot separar [norte|sul|leste|oeste] (sem argumento separa de todos)"
+uso-visitar: "&eUso: /plot visitar <jogador> [número]"
+uso-jogador: "&eUso: /plot <subcomando> <jogador>"
+uso-bioma: "&eUso: /plot bioma <nome do bioma> (ex.: PLAINS, FOREST, DESERT)"
+uso-flag: "&eUso: /plot flag <nome> <on|off>\n&7Flags: {flags}"
+uso-admin: "&eAdmin: /plot admin reload | criarmundo | economia [debug] | definirdono <jogador> | remover | ir <x> <z>"
+uso-ir: "&eUso: /plot admin ir <x> <z>"
+
+info: |-
+  &6Terreno &f{id}
+  &7Dono: &f{dono} &7(desde {desde})
+  &7Confiáveis: &f{confiaveis}
+  &7Membros: &f{membros}
+  &7Negados: &f{negados}
+  &7À venda: &f{venda}

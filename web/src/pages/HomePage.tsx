@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, brl, imageUrl } from '../api';
 import type { CatalogItem, Session } from '../api';
+import { categoriesOf, setCategories, setCategoryFilter, useCatalogFilter } from '../lib/catalogFilter';
 import { msg } from '../lib/format';
 
 // ---------- vitrine ----------
@@ -8,7 +9,7 @@ export function HomePage({ cart, setCart, session, openCart, openAuth }: { cart:
   const [items, setItems] = useState<CatalogItem[] | null>(null);
   const [owned, setOwned] = useState<Set<string>>(new Set());
   const [err, setErr] = useState('');
-  const [filter, setFilter] = useState('');
+  const { filter: stored } = useCatalogFilter();
 
   useEffect(() => { api.catalog().then(setItems).catch(e => setErr(msg(e))); }, []);
   useEffect(() => {
@@ -16,7 +17,11 @@ export function HomePage({ cart, setCart, session, openCart, openAuth }: { cart:
     else setOwned(new Set());
   }, [session]);
 
-  const cats = Array.from(new Set((items ?? []).map(p => p.category).filter((c): c is string => !!c)));
+  const cats = categoriesOf(items ?? []);
+  useEffect(() => { if (items) setCategories(categoriesOf(items)); }, [items]);
+  // se a categoria escolhida deixou de existir, mostra tudo
+  const filter = cats.includes(stored) ? stored : '';
+  const setFilter = setCategoryFilter;
   const shown = (items ?? []).filter(p => !filter || p.category === filter);
 
   return (

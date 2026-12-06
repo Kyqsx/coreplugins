@@ -1,34 +1,58 @@
 package br.com.coreplugins.server.model;
 
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.MapsId;
+import jakarta.persistence.OneToOne;
+import jakarta.persistence.Table;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
-/** Conteúdo (bytes) do jar de uma versão. Separado de ProductVersion para listagens não carregarem o arquivo. */
 @Entity
-@Table(name = "product_jars")
+@Table(
+   name = "product_jars"
+)
 public class ProductJar {
-    @Id
-    private Long id;
+   @Id
+   private Long id;
+   @OneToOne(
+      fetch = FetchType.LAZY,
+      optional = false
+   )
+   @MapsId
+   @JoinColumn(
+      name = "id"
+   )
+   @OnDelete(
+      action = OnDeleteAction.CASCADE
+   )
+   private ProductVersion version;
+   @Column(
+      nullable = false,
+      columnDefinition = "bytea"
+   )
+   private byte[] data;
 
-    @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @MapsId
-    @JoinColumn(name = "id")
-    @OnDelete(action = OnDeleteAction.CASCADE)
-    private ProductVersion version;
+   protected ProductJar() {
+   }
 
-    @Column(nullable = false, columnDefinition = "bytea")
-    private byte[] data;
+   public ProductJar(ProductVersion version, byte[] data) {
+      this.version = version;
+      this.data = data;
+   }
 
-    protected ProductJar() {
-    }
+   public Long getId() {
+      return this.id;
+   }
 
-    public ProductJar(ProductVersion version, byte[] data) {
-        this.version = version;
-        this.data = data;
-    }
+   public byte[] getData() {
+      return this.data;
+   }
 
-    public Long getId() { return id; }
-    public byte[] getData() { return data; }
-    public void setData(byte[] data) { this.data = data; }
+   public void setData(byte[] data) {
+      this.data = data;
+   }
 }

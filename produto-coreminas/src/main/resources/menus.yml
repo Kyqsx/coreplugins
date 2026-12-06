@@ -1,0 +1,375 @@
+# Menus do coreMinas (nomes e descrições dos itens, títulos). Cores com &. Placeholders entre {chaves}.
+# Mensagens de chat ficam no messages.yml.
+#   machado: item de seleção da região (pos1/pos2)
+#   menu:    menu de minas dos jogadores (/mina)
+#   admin:   menus de configuração (/minaadmin)
+
+# Machado de seleção
+machado:
+  nome: '&6&lMachado de seleção &8(coreMinas)'
+  lore:
+    - '&7Mina: &f{mina}'
+    - ''
+    - '&eBotão esquerdo &7em um bloco: &fpos1'
+    - '&eBotão direito &7em um bloco: &fpos2'
+
+# Menu de minas dos jogadores (/mina)
+menu:
+  titulo: '&8Minas'
+  # 1 a 6. Aumenta sozinho se houver mais minas.
+  linhas: 3
+  status-online: '&aOnline'
+  status-offline: '&cOffline'
+  status-manutencao: '&eEm manutenção'
+  lore:
+    - ''
+    - ' &7Status: {status}'
+    - ' &7Jogadores: &f{jogadores}'
+    - ' &7Minerada: &f{pct}%'
+    - ' &7Reseta em: &f{reset}'
+    - ''
+    - '&aClique para ir minerar'
+
+# ---------------------------------------------------------------- menus de configuração (/minaadmin)
+admin:
+  pronta: '&aPronta'
+  nao-pronta: '&cIncompleta (falta região ou blocos)'
+  definido: '&adefinido'
+  nao-definido: '&cnão definido'
+  moeda-auto: '&fauto &7(&f{moeda}&7)'
+  moeda-nenhuma: '&cnenhuma economia detectada'
+  moeda-indisponivel: '&cindisponível &7({moeda}&7)'
+
+  anterior:
+    nome: '&ePágina anterior'
+    lore: []
+  proxima:
+    nome: '&ePróxima página'
+    lore: []
+  voltar:
+    nome: '&cVoltar'
+    lore: []
+
+  lista:
+    titulo: '&8coreMinas &7- Minas'
+    mina:
+      lore:
+        - ''
+        - ' &7Status: {status}'
+        - ' &7Mundo: &f{mundo}'
+        - ' &7Volume: &f{volume} &7blocos'
+        - ' &7Blocos: &f{blocos}'
+        - ' &7Moeda: {moeda}'
+    extra-linha: ' &7+ &f{id}&7: &f{preco}'
+    economias:
+      nome: '&a&lEconomias extras'
+      lore:
+        - '&7Também paga em outras economias'
+        - '&7ao quebrar este bloco.'
+        - '&7Configuradas: &f{qtd}'
+        - ''
+        - '&eClique para configurar'
+        - ''
+        - '&eClique para configurar'
+    criar:
+      nome: '&a&lCriar mina'
+      lore:
+        - '&7Digite o nome da nova mina no chat.'
+    economias:
+      nome: '&6&lEconomias detectadas'
+      lore:
+        - '&7O coreEconomias é detectado sozinho.'
+        - ''
+        - ' &7{lista}'
+        - ''
+        - '&eClique para detectar de novo'
+
+  mina:
+    titulo: '&8Mina &7{mina}'
+    info:
+      lore:
+        - ''
+        - ' &7Status: {status}'
+        - ' &7Minerada: &f{pct}%'
+        - ' &7Reseta em: &f{reset}'
+    machado:
+      nome: '&6&lRegião (machado)'
+      lore:
+        - '&7Pos1: &f{pos1}'
+        - '&7Pos2: &f{pos2}'
+        - '&7Volume: &f{volume} &7blocos'
+        - '&7Mundo: &f{mundo}'
+        - ''
+        - '&eEsquerdo: &7receber o machado'
+        - '&eDireito: &7limpar as posições'
+    spawn:
+      nome: '&b&lSpawn da mina'
+      lore:
+        - '&7Spawn: {spawn}'
+        - ''
+        - '&eEsquerdo: &7definir onde você está'
+        - '&eDireito: &7ir até o spawn'
+    blocos:
+      nome: '&a&lBlocos'
+      lore:
+        - '&7Blocos da mina: &f{blocos}'
+        - ''
+        - '&eClique para editar'
+    resetar:
+      nome: '&c&lResetar agora'
+      lore:
+        - '&7Reenche a região da mina.'
+    moeda:
+      nome: '&6&lMoeda'
+      lore:
+        - '&7Paga em: {moeda}'
+        - ''
+        - '&eClique para escolher'
+    venda:
+      nome: '&e&lVenda automática'
+      lore:
+        - '&7Estado: {estado}'
+        - '&7Ligada: o bloco quebrado vira dinheiro.'
+        - '&7Desligada: o bloco cai no inventário.'
+        - ''
+        - '&eClique para alternar'
+    manutencao:
+      nome: '&c&lManutenção'
+      lore:
+        - '&7Estado: {estado}'
+        - '&7Ligada: ninguém entra nem quebra blocos.'
+        - ''
+        - '&eClique para alternar'
+    display:
+      nome: '&f&lNome de exibição'
+      lore:
+        - '&7Atual: {display}'
+        - ''
+        - '&eClique para trocar'
+    icone:
+      nome: '&f&lÍcone no menu'
+      lore:
+        - '&7Item que representa a mina no menu.'
+        - ''
+        - '&eClique aqui e depois clique em um'
+        - '&eitem do seu inventário'
+    icone-escolhendo:
+      nome: '&a&lEscolhendo o ícone...'
+      lore:
+        - '&7Clique em um item do seu inventário.'
+        - '&7Clique aqui de novo para cancelar.'
+    permissao:
+      nome: '&d&lPermissão de entrada'
+      lore:
+        - '&7Atual: &f{permissao}'
+        - ''
+        - '&eEsquerdo: &7trocar'
+        - '&eDireito: &7remover'
+    tempo:
+      nome: '&b&lTempo de reset'
+      lore:
+        - '&7Atual: &f{tempo} &7({segundos}s)'
+        - ''
+        - '&eEsquerdo: &7+30s  &eDireito: &7-30s'
+        - '&eShift: &7de 5 em 5 minutos'
+    porcentagem:
+      nome: '&b&lPorcentagem de reset'
+      lore:
+        - '&7Reseta ao minerar &f{pct}%&7.'
+        - ''
+        - '&eEsquerdo: &7+5  &eDireito: &7-5'
+        - '&eShift: &7de 1 em 1'
+    prioridade:
+      nome: '&7&lPrioridade'
+      lore:
+        - '&7Atual: &f{prioridade}'
+        - '&7Menor número aparece primeiro no menu.'
+        - ''
+        - '&eEsquerdo: &7+1  &eDireito: &7-1'
+    nivel:
+      nome: '&a&lNível'
+      lore:
+        - '&7Atual: &f{nivel}'
+        - '&7Publicado para outros plugins.'
+        - ''
+        - '&eEsquerdo: &7+1  &eDireito: &7-1'
+    recompensas:
+      nome: '&d&lRecompensas'
+      lore:
+        - '&7Recompensas da mina: &f{recompensas}'
+        - '&7Comandos e itens (chave, cheque...).'
+        - '&7São criadas no &frecompensas.yml&7.'
+        - ''
+        - '&eClique para editar'
+    remover:
+      nome: '&4&lRemover mina'
+      lore:
+        - '&7Apaga a mina e a configuração dela.'
+
+  blocos:
+    titulo: '&8Blocos &7{mina}'
+    item:
+      lore:
+        - ''
+        - ' &7Chance: &f{chance}%'
+        - ' &7Chance real no reset: &f{real}%'
+        - ' &7Preço: &f{preco}'
+        - ''
+        - '&eClique para editar'
+    adicionar:
+      nome: '&a&lAdicionar bloco'
+      lore:
+        - '&7Pegue o bloco no seu inventário,'
+        - '&7clique aqui e depois clique nele.'
+    adicionar-escolhendo:
+      nome: '&a&lEscolhendo o bloco...'
+      lore:
+        - '&7Clique no bloco no seu inventário.'
+        - '&7Clique aqui de novo para cancelar.'
+
+  bloco:
+    titulo: '&8Bloco &7{bloco}'
+    info:
+      lore:
+        - ''
+        - ' &7Chance: &f{chance}%'
+        - ' &7Chance real no reset: &f{real}%'
+        - ' &7Soma das chances da mina: &f{soma}%'
+        - ' &7Preço: &f{preco}'
+        - ' &7Moeda: {moeda}'
+    menos1:
+      nome: '&c-1% de chance'
+      lore: []
+    menos01:
+      nome: '&c-0,1% de chance'
+      lore: []
+    mais01:
+      nome: '&a+0,1% de chance'
+      lore: []
+    mais1:
+      nome: '&a+1% de chance'
+      lore: []
+    chance:
+      nome: '&e&lChance do bloco'
+      lore:
+        - '&7Atual: &f{chance}%'
+        - ''
+        - '&eClique para digitar a chance (0,01 a 100)'
+        - '&7Se a soma das chances da mina não for 100,'
+        - '&7o sorteio usa a proporção entre elas.'
+    preco:
+      nome: '&6&lPreço por bloco'
+      lore:
+        - '&7Atual: &f{preco}'
+        - '&7Moeda: {moeda}'
+        - ''
+        - '&eClique e digite o novo valor no chat'
+    remover:
+      nome: '&4&lRemover bloco'
+      lore:
+        - '&7Tira este bloco da mina.'
+
+  bloco-moedas:
+    titulo: '&8Economias &7{bloco}'
+    estado-principal: '&6moeda da mina &7(use o botão de preço)'
+    estado-nao-paga: '&7não paga'
+    estado-paga: '&apaga &f{preco}&a por bloco'
+    item:
+      nome: '&6&l{id}'
+      lore:
+        - '&7Origem: &f{origem}'
+        - '&7Moeda: &f{nome}'
+        - ''
+        - '&7Estado: {estado}'
+        - ''
+        - '&eEsquerdo: &fdefinir o preço'
+        - '&eDireito: &fremover'
+
+  moeda:
+    titulo: '&8Moeda &7{mina}'
+    auto:
+      nome: '&f&lAutomática'
+      lore:
+        - '&7Usa a moeda padrão: &f{moeda}'
+        - '&7(coins do coreEconomias; senão a 1ª moeda,'
+        - '&7Vault ou PlayerPoints)'
+        - ''
+        - '{marca}'
+    item:
+      nome: '&6&l{id}'
+      lore:
+        - '&7Origem: &f{origem}'
+        - '&7Moeda: &f{nome}'
+        - ''
+        - '{marca}'
+
+  remover:
+    titulo: '&8Remover &7{mina}?'
+    confirmar:
+      nome: '&a&lSim, remover {mina}'
+      lore:
+        - '&7Isso não pode ser desfeito.'
+    cancelar:
+      nome: '&c&lCancelar'
+      lore: []
+
+  recompensas:
+    titulo: '&8Recompensas &7{mina}'
+    item:
+      lore:
+        - ''
+        - ' &7Tipo: &f{tipo}'
+        - ' &7Chance: &f{chance}% &7por bloco'
+        - ' {status}'
+        - ''
+        - '&eClique para editar'
+    adicionar:
+      nome: '&a&lAdicionar recompensa'
+      lore:
+        - '&7Escolha uma recompensa criada'
+        - '&7no recompensas.yml.'
+    recarregar:
+      nome: '&e&lRecarregar recompensas.yml'
+      lore:
+        - '&7Lê o arquivo de novo.'
+
+  escolher:
+    titulo: '&8Escolher recompensa'
+    item:
+      lore:
+        - ''
+        - ' &7Tipo: &f{tipo}'
+        - ''
+        - '&eClique para adicionar (chance inicial 1%)'
+    vazio:
+      nome: '&cNenhuma recompensa disponível'
+      lore:
+        - '&7Crie no recompensas.yml e use /minaadmin reload.'
+
+  recompensa:
+    titulo: '&8Recompensa &7{recompensa}'
+    info:
+      lore:
+        - ''
+        - ' &7Tipo: &f{tipo}'
+        - ' &7Chance: &f{chance}% &7por bloco quebrado'
+        - ' {status}'
+    menos1:
+      nome: '&c-1% de chance'
+      lore: []
+    menos01:
+      nome: '&c-0,1% de chance'
+      lore: []
+    mais01:
+      nome: '&a+0,1% de chance'
+      lore: []
+    mais1:
+      nome: '&a+1% de chance'
+      lore: []
+    remover:
+      nome: '&4&lRemover recompensa'
+      lore:
+        - '&7Tira da mina (não apaga do recompensas.yml).'
+  rec-ok: '&aok'
+  rec-faltando: '&cnão existe no recompensas.yml'
+

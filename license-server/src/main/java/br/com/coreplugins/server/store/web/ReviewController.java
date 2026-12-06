@@ -1,55 +1,54 @@
 package br.com.coreplugins.server.store.web;
 
-import br.com.coreplugins.server.store.security.UserAuthFilter;
 import br.com.coreplugins.server.store.service.ReviewService;
 import jakarta.servlet.http.HttpServletRequest;
-import org.springframework.web.bind.annotation.*;
-
 import java.util.Map;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Avaliações dos plugins. A lista é pública (aparece na página do plugin sem login); avaliar, editar e apagar a
- * própria avaliação exige login (e ter comprado o plugin, conferido no serviço).
- */
 @RestController
-@RequestMapping("/api/store/products/{productId}/reviews")
+@RequestMapping({"/api/store/products/{productId}/reviews"})
 public class ReviewController {
+   private final ReviewService reviews;
 
-    public record ReviewReq(Integer rating, String comment) {
-    }
+   public ReviewController(ReviewService reviews) {
+      this.reviews = reviews;
+   }
 
-    private final ReviewService reviews;
+   @GetMapping
+   public ReviewService.ReviewsView list(@PathVariable String productId) {
+      return this.reviews.list(productId);
+   }
 
-    public ReviewController(ReviewService reviews) {
-        this.reviews = reviews;
-    }
+   @GetMapping({"/mine"})
+   public ReviewService.MyReviewView mine(@PathVariable String productId, HttpServletRequest req) {
+      return this.reviews.mine(this.userId(req), productId);
+   }
 
-    /** Pública (veja UserAuthFilter.isPublic). */
-    @GetMapping
-    public ReviewService.ReviewsView list(@PathVariable String productId) {
-        return reviews.list(productId);
-    }
+   @PutMapping({"/mine"})
+   public ReviewService.MineView save(@PathVariable String productId, @RequestBody ReviewReq body, HttpServletRequest req) {
+      if (body != null && body.rating() != null) {
+         return this.reviews.save(this.userId(req), productId, body.rating(), body.comment());
+      } else {
+         throw new IllegalArgumentException("Escolha de 1 a 5 estrelas.");
+      }
+   }
 
-    @GetMapping("/mine")
-    public ReviewService.MyReviewView mine(@PathVariable String productId, HttpServletRequest req) {
-        return reviews.mine(userId(req), productId);
-    }
+   @DeleteMapping({"/mine"})
+   public Map deleteMine(@PathVariable String productId, HttpServletRequest req) {
+      this.reviews.deleteMine(this.userId(req), productId);
+      return Map.of("ok", true);
+   }
 
-    @PutMapping("/mine")
-    public ReviewService.MineView save(@PathVariable String productId, @RequestBody ReviewReq body, HttpServletRequest req) {
-        if (body == null || body.rating() == null) {
-            throw new IllegalArgumentException("Escolha de 1 a 5 estrelas.");
-        }
-        return reviews.save(userId(req), productId, body.rating(), body.comment());
-    }
+   private Long userId(HttpServletRequest req) {
+      return (Long)req.getAttribute("coreplugins.userId");
+   }
 
-    @DeleteMapping("/mine")
-    public Map<String, Object> deleteMine(@PathVariable String productId, HttpServletRequest req) {
-        reviews.deleteMine(userId(req), productId);
-        return Map.of("ok", true);
-    }
-
-    private Long userId(HttpServletRequest req) {
-        return (Long) req.getAttribute(UserAuthFilter.USER_ATTR);
-    }
+   public static record ReviewReq(Integer rating, String comment) {
+   }
 }

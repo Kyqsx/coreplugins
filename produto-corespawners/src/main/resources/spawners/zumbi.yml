@@ -52,7 +52,7 @@ upgrades:
 
 hologram:
   enabled: true
-  offset: 2.2
+  offset: 1.0
   lines:
     - '&2Gerador de {entity}'
     - '&fDono: &a{owner}'
@@ -74,7 +74,7 @@ drops:
       collect: true
       item:
         material: ROTTEN_FLESH
-        name: '&6&lCarne Podre de Zumbi'
+        name: '&6&lCarne de Zumbi'
         lore:
           - '&7Drop do {type}&7.'
           - ''

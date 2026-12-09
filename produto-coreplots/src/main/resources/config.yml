@@ -16,6 +16,39 @@ banco:
 
 # As configurações do mundo (tamanho do terreno, rua, alturas, blocos, bioma, gamerules) estão em mundo.yml.
 
+# Aliases (valem após /plot admin reload).
+aliases:
+  # Outros nomes para /plot. Se o nome já for de outro plugin, use /coreplots:<nome> ou troque aqui.
+  comandos: [plots, terreno, terrenos, coreplots, cplots, p]
+  # Atalhos dos subcomandos: /plot a = /plot auto. Os nomes originais sempre funcionam. Lista vazia ([]) = sem atalhos.
+  subcomandos:
+    menu: [m]
+    adquirir: [claim, adq]
+    auto: [a, novo]
+    casa: [h, home]
+    visitar: [v, visit]
+    info: [i]
+    confiar: [trust]
+    membro: [add]
+    negar: [deny]
+    remover: [remove]
+    expulsar: [kick]
+    limpar: [clear]
+    abandonar: [delete]
+    vender: [sell]
+    cancelarvenda: []
+    comprar: [buy]
+    bioma: [biome]
+    flag: []
+    definircasa: [sethome]
+    lista: [meus, l]
+    mercado: []
+    mesclar: [merge]
+    separar: [unmerge]
+    borda: [border]
+    parede: [wall]
+    admin: []
+
 limites:
   padrao: 1                # quantos terrenos cada jogador pode ter por padrão
   # Maior valor vence: dê a permissão coreplots.limite.<número> (ex.: coreplots.limite.3) pelo seu plugin de grupos/ranks.
@@ -30,7 +63,6 @@ economia:
     limpar: 0
     mesclar: 0             # preço para mesclar dois terrenos (0 = grátis)
   taxa-venda: 5            # % que o vendedor perde ao vender um terreno
-  passo-venda: [1000, 10000, 100000, 1000000]   # botões +/- do menu de venda
 
 recursos:                  # liga/desliga para todos (também no menu /plot > Administração)
   mesclar: true            # jogadores podem mesclar terrenos vizinhos seus
@@ -40,17 +72,39 @@ recursos:                  # liga/desliga para todos (também no menu /plot > Ad
 mesclar:
   max-terrenos: 0          # máximo de terrenos juntos num grupo mesclado (0 = ilimitado)
 
-flags-padrao:              # valores iniciais de cada terreno (e valores nas ruas)
-  pvp: false
-  monstros: false
-  animais: true
-  explosoes: false
-  fogo: false
-  interacao-visitantes: false
-  fechado: false
+# Spawn natural de mobs (monstros e animais) nos mundos de terrenos: DESLIGADO para todos, em todo o mundo.
+# Só nascem mobs de gerador (spawner do jogo ou coreSpawners), ovos e comandos. true = libera o spawn natural.
+mobs-naturais: false
+
+# Valor inicial de cada regra de um terreno novo (e valor nas ruas/terrenos sem dono).
+# O dono muda cada uma no menu do terreno (Regras) ou com /plot flag <regra> <on|off>.
+flags-padrao:
+  pvp: false                   # jogadores se atacam
+  dano: true                   # jogadores levam dano (false = invulneráveis no terreno)
+  fome: true                   # a fome diminui (false = barra de comida fixa)
+  explosoes: false             # TNT, creeper etc. destroem blocos
+  fogo: false                  # fogo acende e se espalha
+  mob-grief: false             # mobs alteram blocos (enderman, zumbi quebrando porta...)
+  pisoteio: false              # pisar na plantação desfaz a terra arada
+  redstone: true               # circuitos de redstone funcionam
+  crescimento: true            # plantações e árvores crescem
+  folhas: true                 # folhas sem tronco desaparecem
+  derretimento: true           # gelo e neve derretem
+  interacao-visitantes: false  # visitantes usam portas, botões, baús
+  fechado: false               # só quem tem acesso entra
+
+# Regras forçadas para o MUNDO INTEIRO (o admin ajusta em /plot > Administração > Regras do mundo).
+# Se uma regra aparece aqui com true/false, vale para todos os terrenos, ruas e terrenos sem dono e o dono não consegue mudar.
+# Sem a linha = livre (cada dono decide). Pode ficar vazio.
+flags-mundo: {}
 
 visual:
-  mensagem-ao-entrar: true     # action bar ao entrar/sair de um terreno
+  mensagem-ao-entrar: true     # texto acima da hotbar (action bar) ao entrar em um terreno
+  titulo-ao-entrar: true       # título grande no centro da tela ao entrar em um terreno
+  mostrar-rua: false           # true = também mostra ao pisar na rua (vale para a action bar e para o título)
+  titulo-entrada-ticks: 10     # fade in do título
+  titulo-duracao-ticks: 40     # tempo parado na tela
+  titulo-saida-ticks: 10       # fade out do título
 
 limpeza:
   blocos-por-tick: 60000       # limpar/abandonar roda em fatias para não travar o servidor

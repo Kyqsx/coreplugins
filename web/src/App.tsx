@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useRef } from 'react';
 import { api, brl, getSession, setSession } from './api';
 import type { CatalogItem, Order, Session } from './api';
 import { AnnouncementBar } from './components/AnnouncementBar';
+import { ChristmasMode } from './components/ChristmasMode';
 import { Footer } from './components/Footer';
 import { loadCart, saveCart } from './lib/cart';
 import { categoriesOf, setCategories, setCategoryFilter, useCatalogFilter } from './lib/catalogFilter';
@@ -119,6 +120,7 @@ export function App() {
   };
   return (
     <>
+      <ChristmasMode />
       <header className="top">
         <div className="wrap">
           <a className="brand" href="#/"><img className="brand-ico" src="/art/portal.svg" alt="" />Core<span>Plugins</span></a>

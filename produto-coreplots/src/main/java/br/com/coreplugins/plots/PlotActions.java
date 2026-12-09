@@ -14,6 +14,7 @@ import org.bukkit.Material;
 import org.bukkit.OfflinePlayer;
 import org.bukkit.World;
 import org.bukkit.block.Biome;
+import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 import org.bukkit.permissions.PermissionAttachmentInfo;
 
@@ -163,8 +164,9 @@ public final class PlotActions {
         claim(p, id);
     }
 
+    /** Funciona de qualquer mundo: pega o próximo terreno livre e teleporta o jogador para o mundo de terrenos. */
     public void claimAuto(Player p) {
-        if (!perm(p, "coreplots.claim") || !inWorld(p)) return;
+        if (!perm(p, "coreplots.claim")) return;
         PlotId id = mgr().nextFree();
         if (id == null) {
             msg().send(p, "sem-terreno-livre");
@@ -577,8 +579,23 @@ public final class PlotActions {
 
     // ---------------------------------------------------------------- flags / bioma
 
+    /** Admin: força a regra para o mundo inteiro (true/false) ou libera (null) para os donos decidirem. */
+    public void setWorldFlag(CommandSender s, String flag, Boolean value) {
+        if (!s.hasPermission("coreplots.admin.flags")) {
+            msg().send(s, "sem-permissao", "permissao", "coreplots.admin.flags");
+            return;
+        }
+        mgr().setWorldFlag(flag, value);
+        if (value == null) msg().send(s, "flag-mundo-liberada", "flag", pl.menus().flagName(flag));
+        else msg().send(s, "flag-mundo-alterada", "flag", pl.menus().flagName(flag), "valor", msg().get(value ? "ligado" : "desligado"));
+    }
+
     public void setFlag(Player p, Plot plot, String flag, boolean value) {
         if (!manages(p, plot) || !perm(p, "coreplots.flags")) return;
+        if (mgr().worldFlag(flag) != null) {
+            msg().send(p, "flag-travada", "flag", pl.menus().flagName(flag));
+            return;
+        }
         plot.flags().put(flag, value);
         mgr().dirty(plot);
         msg().send(p, "flag-alterada", "flag", pl.menus().flagName(flag), "valor", msg().get(value ? "ligado" : "desligado"));
@@ -604,7 +621,23 @@ public final class PlotActions {
         }
         plot.setBiome(biome.name());
         mgr().dirty(plot);
+        refreshChunks(w, x0, z0, x0 + g.size - 1, z0 + g.size - 1);
         msg().send(p, "bioma-alterado", "bioma", biome.name());
+    }
+
+    /** Reenvia os chunks do retângulo aos jogadores próximos: o cliente só lê o bioma novo quando recebe o chunk de novo. */
+    @SuppressWarnings("deprecation")
+    private void refreshChunks(World w, int x0, int z0, int x1, int z1) {
+        for (int cx = x0 >> 4; cx <= x1 >> 4; cx++) {
+            for (int cz = z0 >> 4; cz <= z1 >> 4; cz++) {
+                if (!w.isChunkLoaded(cx, cz)) continue;
+                try {
+                    w.refreshChunk(cx, cz);
+                } catch (Throwable ignored) {
+                    // versão sem refreshChunk: o bioma novo aparece quando o jogador reentrar na área
+                }
+            }
+        }
     }
 
     // ---------------------------------------------------------------- limpar / abandonar
@@ -672,7 +705,10 @@ public final class PlotActions {
 
     // ---------------------------------------------------------------- mercado
 
-    public void sell(Player p, Plot plot, double price) {
+    public void sell(Player p, Plot plot, double price) { sell(p, plot, price, null); }
+
+    /** currency: economia escolhida ("core:moeda" | "vault"); null = a padrão. */
+    public void sell(Player p, Plot plot, double price, String currency) {
         if (!manages(p, plot) || !perm(p, "coreplots.vender")) return;
         if (price <= 0) {
             msg().send(p, "preco-invalido");
@@ -682,14 +718,21 @@ public final class PlotActions {
             msg().send(p, "separe-antes");
             return;
         }
+        String cur = currency == null || currency.isEmpty() ? pl.economy().padrao() : currency;
+        if (!cur.isEmpty() && !pl.economy().disponivel(cur)) {
+            msg().send(p, "moeda-indisponivel");
+            return;
+        }
         plot.setSale(price);
+        plot.setSaleCurrency(cur);
         mgr().dirty(plot);
-        msg().send(p, "a-venda", "id", plot.id(), "preco", pl.economy().fmt(price));
+        msg().send(p, "a-venda", "id", plot.id(), "preco", pl.economy().fmt(price, cur));
     }
 
     public void cancelSale(Player p, Plot plot) {
         if (!manages(p, plot) || !perm(p, "coreplots.vender")) return;
         plot.setSale(-1);
+        plot.setSaleCurrency(null);
         mgr().dirty(plot);
         msg().send(p, "venda-cancelada", "id", plot.id());
     }
@@ -710,23 +753,37 @@ public final class PlotActions {
             return;
         }
         double price = plot.sale();
-        if (!charge(p, price)) return;
+        final String cur = plot.saleCurrency();
+        EconomyLink eco = pl.economy();
+        if (cur != null && !eco.disponivel(cur)) {
+            msg().send(p, "moeda-indisponivel");
+            return;
+        }
+        if (!eco.ativa()) {
+            msg().send(p, "economia-indisponivel");
+            return;
+        }
+        if (!eco.cobrar(p, price, cur)) {
+            msg().send(p, "sem-saldo", "preco", eco.fmt(price, cur));
+            return;
+        }
         double fee = Math.max(0, Math.min(100, pl.getConfig().getDouble("economia.taxa-venda", 0)));
         OfflinePlayer seller = Bukkit.getOfflinePlayer(plot.owner());
-        pl.economy().pagar(seller, price * (1 - fee / 100.0));
+        pl.economy().pagar(seller, price * (1 - fee / 100.0), cur);
         Player sellerOnline = seller.getPlayer();
         if (sellerOnline != null) {
             msg().send(sellerOnline, "vendido", "id", plot.id(), "comprador", p.getName(),
-                "preco", pl.economy().fmt(price * (1 - fee / 100.0)));
+                "preco", pl.economy().fmt(price * (1 - fee / 100.0), cur));
         }
         plot.setOwner(p.getUniqueId());
         plot.trusted().clear();
         plot.members().clear();
         plot.denied().clear();
         plot.setSale(-1);
+        plot.setSaleCurrency(null);
         plot.setHome(null);
         mgr().dirty(plot);
         paintWall(plot);
-        msg().send(p, "comprado", "id", plot.id(), "preco", pl.economy().fmt(price));
+        msg().send(p, "comprado", "id", plot.id(), "preco", pl.economy().fmt(price, cur));
     }
 }

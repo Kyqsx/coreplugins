@@ -3,7 +3,6 @@ package br.com.coreplugins.plots;
 import java.io.File;
 import java.io.InputStream;
 import java.io.InputStreamReader;
-import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -32,8 +31,6 @@ import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
-import org.bukkit.profile.PlayerProfile;
-import org.bukkit.profile.PlayerTextures;
 
 import br.com.coreplugins.plots.Plot.Role;
 
@@ -108,36 +105,50 @@ public final class Menus implements Listener {
     /** Monta um item a partir de menus.<menu>.itens.<key>. kv = chave1, valor1, ... (placeholders). */
     private ItemStack build(String menu, String key, Object... kv) {
         String base = "menus." + menu + ".itens." + key;
-        Material mat = Material.matchMaterial(cfg.getString(base + ".material", "STONE"));
-        if (mat == null) mat = Material.STONE;
-        ItemStack it = new ItemStack(mat);
+        String mat = Msg.fill(cfg.getString(base + ".material", "STONE"), kv);
+        String tex = cfg.getString(base + ".textura");
+        // compatibilidade: "material: PLAYER_HEAD" + "textura: <url|hash>"
+        if (tex != null && !tex.isEmpty() && mat.equalsIgnoreCase("PLAYER_HEAD")) mat = "texture:" + tex;
+        ItemStack it = icon(mat);
         ItemMeta meta = it.getItemMeta();
         if (meta == null) return it;
         meta.setDisplayName(Msg.color(Msg.fill(cfg.getString(base + ".nome", key), kv)));
         List<String> lore = new ArrayList<String>();
         for (String l : cfg.getStringList(base + ".lore")) lore.add(Msg.color(Msg.fill(l, kv)));
         if (!lore.isEmpty()) meta.setLore(lore);
-        String tex = cfg.getString(base + ".textura");
-        if (mat == Material.PLAYER_HEAD && tex != null && !tex.isEmpty() && meta instanceof SkullMeta) {
-            applyTexture((SkullMeta) meta, tex);
-        }
         meta.addItemFlags(ItemFlag.values());
         it.setItemMeta(meta);
         return it;
     }
 
-    /** Cabeça personalizada por URL de textura do Minecraft (ou só o hash). Se falhar, fica a cabeça padrão. */
-    private void applyTexture(SkullMeta meta, String tex) {
-        try {
-            String url = tex.startsWith("http") ? tex : "http://textures.minecraft.net/texture/" + tex;
-            PlayerProfile prof = Bukkit.createPlayerProfile(UUID.nameUUIDFromBytes(tex.getBytes(StandardCharsets.UTF_8)), "corePlots");
-            PlayerTextures t = prof.getTextures();
-            t.setSkin(new URL(url));
-            prof.setTextures(t);
-            meta.setOwnerProfile(prof);
-        } catch (Throwable ex) {
-            pl.getLogger().fine("Textura inválida: " + tex);
+    /**
+     * Ícone a partir do texto de "material" (mesma sintaxe do coreSpawners):
+     * NOME_DO_MATERIAL | texture:&lt;url|hash|base64&gt; | head:&lt;jogador&gt; | head:&lt;url&gt; | url direto do textures.minecraft.net.
+     * Textura inválida ou versão sem suporte: cabeça padrão.
+     */
+    private ItemStack icon(String raw) {
+        String s = raw == null ? "" : raw.trim();
+        String low = s.toLowerCase(java.util.Locale.ROOT);
+        String rest = null;
+        boolean tex = false;
+        if (low.startsWith("texture:") || low.startsWith("textura:")) { rest = s.substring(s.indexOf(':') + 1).trim(); tex = true; }
+        else if (low.startsWith("head:")) rest = s.substring(5).trim();
+        else if (low.startsWith("http://") || low.startsWith("https://")) { rest = s; tex = true; }
+        if (rest != null) {
+            ItemStack h = Heads.fromTexture(rest);
+            if (h != null) return h;
+            ItemStack ph = new ItemStack(Material.PLAYER_HEAD);
+            if (!tex && !rest.isEmpty() && !rest.startsWith("http")) {
+                ItemMeta m = ph.getItemMeta();
+                if (m instanceof SkullMeta) {
+                    ((SkullMeta) m).setOwningPlayer(Bukkit.getOfflinePlayer(rest));
+                    ph.setItemMeta(m);
+                }
+            }
+            return ph;
         }
+        Material m = Material.matchMaterial(s);
+        return new ItemStack(m == null ? Material.STONE : m);
     }
 
     private ItemStack head(String menu, String key, OfflinePlayer owner, Object... kv) {
@@ -167,6 +178,7 @@ public final class Menus implements Listener {
     }
 
     private String fmt(double v) { return pl.economy().fmt(v); }
+    private String fmtSale(Plot x) { return pl.economy().fmt(x.sale(), x.saleCurrency()); }
 
     private PlotActions act() { return pl.actions(); }
 
@@ -180,7 +192,7 @@ public final class Menus implements Listener {
                 return;
             }
             Menu w = create("principal", 3);
-            w.set(13, build("principal", "criar-mundo"), e -> criarMundo(p));
+            w.set(13, build("principal", "criar-mundo"), e -> mundos(p));
             open(p, w);
             return;
         }
@@ -200,19 +212,29 @@ public final class Menus implements Listener {
         open(p, m);
     }
 
+    // ---------------------------------------------------------------- listas (meus terrenos, mercado, pessoas)
+
+    /** Entradas por página: linhas 2 a 5, da coluna 2 à penúltima (7 por linha). A última linha fica para a navegação. */
+    private static final int LIST_PER_PAGE = 28;
+
+    /** Slot da i-ésima entrada de uma lista: começa na linha 2, coluna 2 (slot 10), vai até a penúltima coluna (slot 16) e segue na linha de baixo, coluna 2. */
+    private static int listSlot(int i) {
+        return 10 + (i / 7) * 9 + (i % 7);
+    }
+
     // ---------------------------------------------------------------- meus terrenos
 
     public void meus(final Player p, final int page) {
         final List<Plot> list = pl.plots().ownedBy(p.getUniqueId());
         Menu m = create("meus", 6);
-        int per = 45;
+        int per = LIST_PER_PAGE;
         int pages = Math.max(1, (list.size() + per - 1) / per);
         int pg = Math.max(0, Math.min(page, pages - 1));
         for (int i = 0; i < per && pg * per + i < list.size(); i++) {
             final Plot plot = list.get(pg * per + i);
-            m.set(i, build("meus", "terreno", "id", plot.id(), "n", pg * per + i + 1,
+            m.set(listSlot(i), build("meus", "terreno", "id", plot.id(), "n", pg * per + i + 1,
                     "membros", plot.trusted().size() + plot.members().size(),
-                    "venda", plot.forSale() ? fmt(plot.sale()) : pl.msg().get("nao")),
+                    "venda", plot.forSale() ? fmtSale(plot) : pl.msg().get("nao")),
                 e -> {
                     if (e.getClick() == ClickType.RIGHT || e.getClick() == ClickType.SHIFT_LEFT) {
                         gerenciar(p, plot);
@@ -234,12 +256,13 @@ public final class Menus implements Listener {
     public void mercado(final Player p, final int page) {
         final List<Plot> list = pl.plots().forSale();
         Menu m = create("mercado", 6);
-        int per = 45;
+        int per = LIST_PER_PAGE;
         int pages = Math.max(1, (list.size() + per - 1) / per);
         int pg = Math.max(0, Math.min(page, pages - 1));
         for (int i = 0; i < per && pg * per + i < list.size(); i++) {
             final Plot plot = list.get(pg * per + i);
-            m.set(i, build("mercado", "terreno", "id", plot.id(), "dono", act().name(plot.owner()), "preco", fmt(plot.sale())),
+            m.set(listSlot(i), build("mercado", "terreno", "id", plot.id(), "dono", act().name(plot.owner()), "preco", fmtSale(plot),
+                    "moeda", pl.economy().rotulo(plot.saleCurrency())),
                 e -> {
                     if (e.getClick() == ClickType.RIGHT || e.getClick() == ClickType.SHIFT_RIGHT) {
                         confirm(p, "comprar", () -> act().buy(p, plot));
@@ -263,7 +286,7 @@ public final class Menus implements Listener {
         final boolean boss = a.manages(p, plot);
         Menu m = create("gerenciar", 4, "id", plot.id());
         m.set(slot("gerenciar", "info", 10), build("gerenciar", "info", "id", plot.id(), "dono", a.name(plot.owner()),
-            "venda", plot.forSale() ? fmt(plot.sale()) : pl.msg().get("nao")), null);
+            "venda", plot.forSale() ? fmtSale(plot) : pl.msg().get("nao")), null);
         m.set(slot("gerenciar", "teleportar", 11), build("gerenciar", "teleportar"), e -> { p.closeInventory(); a.teleport(p, plot, true); });
         if (boss) {
             m.set(slot("gerenciar", "casa", 12), build("gerenciar", "casa"), e -> { p.closeInventory(); a.setHome(p); });
@@ -277,17 +300,24 @@ public final class Menus implements Listener {
                 m.set(slot("gerenciar", "separar", 21), build("gerenciar", "separar"), e -> { p.closeInventory(); a.unmerge(p, plot, 0); });
             }
             if (plot.forSale()) {
-                m.set(slot("gerenciar", "cancelar-venda", 20), build("gerenciar", "cancelar-venda", "preco", fmt(plot.sale())),
+                m.set(slot("gerenciar", "cancelar-venda", 20), build("gerenciar", "cancelar-venda", "preco", fmtSale(plot)),
                     e -> { a.cancelSale(p, plot); gerenciar(p, plot); });
             } else {
                 m.set(slot("gerenciar", "vender", 20), build("gerenciar", "vender"), e -> venda(p, plot, 0));
             }
-            m.set(slot("gerenciar", "limpar", 24), build("gerenciar", "limpar"),
+            // slots que ficaram vagos (borda/parede desligadas) são ocupados por limpar e abandonar, nessa ordem;
+            // o que não ganhar slot vago fica onde está
+            List<Integer> vagos = new ArrayList<Integer>();
+            if (!a.recurso("borda")) vagos.add(slot("gerenciar", "borda", 16));
+            if (!a.recurso("parede")) vagos.add(slot("gerenciar", "parede", 17));
+            int slotLimpar = vagos.size() > 0 ? vagos.get(0) : slot("gerenciar", "limpar", 24);
+            int slotAbandonar = vagos.size() > 1 ? vagos.get(1) : slot("gerenciar", "abandonar", 25);
+            m.set(slotLimpar, build("gerenciar", "limpar"),
                 e -> confirm(p, "limpar", () -> a.clear(p, plot)));
-            m.set(slot("gerenciar", "abandonar", 25), build("gerenciar", "abandonar"),
+            m.set(slotAbandonar, build("gerenciar", "abandonar"),
                 e -> confirm(p, "abandonar", () -> a.abandon(p, plot)));
         } else if (plot.forSale()) {
-            m.set(slot("gerenciar", "comprar", 22), build("gerenciar", "comprar", "preco", fmt(plot.sale())),
+            m.set(slot("gerenciar", "comprar", 22), build("gerenciar", "comprar", "preco", fmtSale(plot)),
                 e -> confirm(p, "comprar", () -> a.buy(p, plot)));
         }
         back(m, e -> principal(p));
@@ -302,10 +332,10 @@ public final class Menus implements Listener {
         all.addAll(plot.trusted());
         all.addAll(plot.members());
         all.addAll(plot.denied());
-        for (int i = 0; i < Math.min(45, all.size()); i++) {
+        for (int i = 0; i < Math.min(LIST_PER_PAGE, all.size()); i++) {
             final UUID u = all.get(i);
             final OfflinePlayer op = Bukkit.getOfflinePlayer(u);
-            m.set(i, head("membros", "jogador", op, "jogador", act().name(u), "papel", act().roleName(plot.roleOf(u))),
+            m.set(listSlot(i), head("membros", "jogador", op, "jogador", act().name(u), "papel", act().roleName(plot.roleOf(u))),
                 e -> acaoJogador(p, plot, op));
         }
         m.set(slot("membros", "adicionar", 49), build("membros", "adicionar"), e -> escolher(p, plot, 0));
@@ -317,12 +347,12 @@ public final class Menus implements Listener {
         final List<Player> online = new ArrayList<Player>();
         for (Player o : Bukkit.getOnlinePlayers()) if (!o.getUniqueId().equals(plot.owner())) online.add(o);
         Menu m = create("escolher", 6);
-        int per = 45;
+        int per = LIST_PER_PAGE;
         int pages = Math.max(1, (online.size() + per - 1) / per);
         int pg = Math.max(0, Math.min(page, pages - 1));
         for (int i = 0; i < per && pg * per + i < online.size(); i++) {
             final Player o = online.get(pg * per + i);
-            m.set(i, head("membros", "jogador", o, "jogador", o.getName(), "papel", act().roleName(plot.roleOf(o.getUniqueId()))),
+            m.set(listSlot(i), head("membros", "jogador", o, "jogador", o.getName(), "papel", act().roleName(plot.roleOf(o.getUniqueId()))),
                 e -> acaoJogador(p, plot, o));
         }
         final int fpg = pg;
@@ -352,16 +382,89 @@ public final class Menus implements Listener {
 
     // ---------------------------------------------------------------- flags
 
+    /** Troca só o ícone de um item já montado (nome e lore ficam). Texto vazio = mantém o ícone original. */
+    private ItemStack swapIcon(ItemStack base, String raw) {
+        if (raw == null || raw.trim().isEmpty()) return base;
+        ItemStack n = icon(raw);
+        ItemMeta bm = base.getItemMeta();
+        ItemMeta nm = n.getItemMeta();
+        if (bm == null || nm == null) return base;
+        nm.setDisplayName(bm.getDisplayName());
+        nm.setLore(bm.getLore());
+        nm.addItemFlags(ItemFlag.values());
+        n.setItemMeta(nm);
+        return n;
+    }
+
+    /** Ícone da cabeça de estado (ligado/desligado/livre) de um menu de regras. */
+    private String stateIcon(String menu, String state) {
+        return cfg.getString("menus." + menu + ".estado-icone." + state, "");
+    }
+
     public void flags(final Player p, final Plot plot) {
-        Menu m = create("flags", 3, "id", plot.id());
-        int slot = 10;
+        int n = PlotManager.FLAGS.length;
+        Menu m = create("flags", Math.min(6, 3 + (n + 6) / 7), "id", plot.id());
+        int i = 0;
         for (final String f : PlotManager.FLAGS) {
             final boolean on = pl.plots().flag(plot.id(), f);
-            m.set(slot("flags", f, slot), build("flags", f, "estado", pl.msg().get(on ? "ligado" : "desligado")),
+            final boolean locked = pl.plots().worldFlag(f) != null;
+            ItemStack it = build("flags", f, "estado", pl.msg().get(on ? "ligado" : "desligado"));
+            if (locked) {
+                ItemMeta meta = it.getItemMeta();
+                if (meta != null) {
+                    List<String> lore = new ArrayList<String>();
+                    for (String l : cfg.getStringList("menus.flags.travado-lore")) lore.add(Msg.color(l));
+                    meta.setLore(lore.isEmpty() ? meta.getLore() : lore);
+                    it.setItemMeta(meta);
+                }
+            }
+            it = swapIcon(it, stateIcon("flags", on ? "ligado" : "desligado"));
+            m.set(slot("flags", f, listSlot(i)), it,
                 e -> { act().setFlag(p, plot, f, !on); flags(p, plot); });
-            slot++;
+            i++;
         }
         back(m, e -> gerenciar(p, plot));
+        open(p, m);
+    }
+
+    // ---------------------------------------------------------------- regras do mundo inteiro (só admin)
+    //
+    // Cada regra tem 3 estados: livre (cada dono decide), ligada para todos ou desligada para todos.
+    // Clique esquerdo alterna entre ligada/desligada para todos; clique direito volta para livre.
+
+    public void flagsMundo(final Player p) {
+        if (!act().isAdmin(p)) {
+            pl.msg().send(p, "sem-permissao");
+            return;
+        }
+        int n = PlotManager.FLAGS.length;
+        Menu m = create("flags-mundo", Math.min(6, 3 + (n + 6) / 7));
+        int i = 0;
+        for (final String f : PlotManager.FLAGS) {
+            final Boolean forced = pl.plots().worldFlag(f);
+            String key = forced == null ? "livre" : (forced ? "ligado" : "desligado");
+            String label = forced == null ? pl.msg().get("livre") : pl.msg().get(forced ? "ligado" : "desligado");
+            ItemStack it = build("flags", f, "estado", label);
+            ItemMeta meta = it.getItemMeta();
+            if (meta != null) {
+                List<String> lore = new ArrayList<String>();
+                lore.add(Msg.color(Msg.fill(cfg.getString("menus.flags-mundo.estado-linha", " &8• &7Para o mundo todo: {estado}"), "estado", label)));
+                for (String l : cfg.getStringList("menus.flags-mundo.lore")) lore.add(Msg.color(l));
+                meta.setLore(lore);
+                it.setItemMeta(meta);
+            }
+            it = swapIcon(it, stateIcon("flags-mundo", key));
+            m.set(slot("flags", f, listSlot(i)), it, e -> {
+                if (e.getClick() == ClickType.RIGHT || e.getClick() == ClickType.SHIFT_RIGHT) {
+                    act().setWorldFlag(p, f, null);
+                } else {
+                    act().setWorldFlag(p, f, forced == null ? Boolean.TRUE : !forced);
+                }
+                flagsMundo(p);
+            });
+            i++;
+        }
+        back(m, e -> admin(p));
         open(p, m);
     }
 
@@ -369,7 +472,7 @@ public final class Menus implements Listener {
 
     public void bioma(final Player p, final Plot plot) {
         Menu m = create("bioma", 4, "id", plot.id());
-        fillBiomes(m, b -> { p.closeInventory(); act().setBiome(p, plot, b); });
+        fillBiomes(m, b -> act().setBiome(p, plot, b));
         back(m, e -> gerenciar(p, plot));
         open(p, m);
     }
@@ -407,7 +510,7 @@ public final class Menus implements Listener {
             if (mat == null) continue;
             ItemStack it = build("borda", "opcao", "material", mat.name().toLowerCase().replace('_', ' '));
             it.setType(mat);
-            m.set(slot, it, e -> { p.closeInventory(); act().setWall(p, plot, mat); });
+            m.set(slot, it, e -> act().setWall(p, plot, mat));
             slot++;
             if (slot % 9 == 8) slot += 2;
         }
@@ -424,12 +527,12 @@ public final class Menus implements Listener {
             if (mat == null || !PlotActions.validWallBlock(mat)) continue;
             ItemStack it = build("parede", "opcao", "material", mat.name().toLowerCase().replace('_', ' '));
             it.setType(mat);
-            m.set(slot, it, e -> { p.closeInventory(); act().setParede(p, plot, mat); });
+            m.set(slot, it, e -> act().setParede(p, plot, mat));
             slot++;
             if (slot % 9 == 8) slot += 2;
             if (slot >= 31) break;
         }
-        m.set(slot("parede", "padrao", 35), build("parede", "padrao"), e -> { p.closeInventory(); act().setParede(p, plot, null); });
+        m.set(slot("parede", "padrao", 35), build("parede", "padrao"), e -> act().setParede(p, plot, null));
         back(m, e -> gerenciar(p, plot));
         open(p, m);
     }
@@ -469,26 +572,71 @@ public final class Menus implements Listener {
 
     // ---------------------------------------------------------------- venda
 
-    public void venda(final Player p, final Plot plot, final double start) {
+    public void venda(final Player p, final Plot plot, final double start) { venda(p, plot, start, null); }
+
+    /**
+     * Menu de venda: economia (abre uma lista), valor (digitado no chat), confirmar e voltar.
+     * O valor só guarda o preço; o terreno só entra à venda no botão de confirmar.
+     */
+    public void venda(final Player p, final Plot plot, final double start, final String currency) {
         final PlotActions a = act();
         final double price = Math.max(0, start);
+        final List<String> opts = pl.economy().opcoes();
+        final String cur = currency != null && opts.contains(currency) ? currency
+            : opts.contains(pl.economy().padrao()) ? pl.economy().padrao() : opts.isEmpty() ? "" : opts.get(0);
+        final String moedaTxt = pl.economy().rotulo(cur);
+        final String precoTxt = price > 0 ? pl.economy().fmt(price, cur) : "-";
         Menu m = create("venda", 3, "id", plot.id());
-        m.set(13, build("venda", "preco", "preco", price > 0 ? fmt(price) : "0"), null);
-        List<Double> steps = pl.getConfig().getDoubleList("economia.passo-venda");
-        for (int i = 0; i < Math.min(4, steps.size()); i++) {
-            final double st = steps.get(i);
-            m.set(12 - i, build("venda", "menos", "passo", fmt(st)), e -> venda(p, plot, Math.max(0, price - st)));
-            m.set(14 + i, build("venda", "mais", "passo", fmt(st)), e -> venda(p, plot, price + st));
-        }
-        m.set(slot("venda", "confirmar", 22), build("venda", "confirmar", "preco", price > 0 ? fmt(price) : "0"), e -> {
+
+        m.set(slot("venda", "moeda", 11), build("venda", "moeda", "moeda", moedaTxt),
+            e -> economias(p, plot, price, cur, 0));
+
+        m.set(slot("venda", "preco", 15), build("venda", "preco", "moeda", moedaTxt, "preco", precoTxt),
+            e -> ask(p, "digite-preco", new Object[] {"moeda", moedaTxt}, txt -> {
+                double v;
+                try {
+                    v = Double.parseDouble(txt.trim().replace(",", "."));
+                } catch (NumberFormatException ex) {
+                    v = -1;
+                }
+                if (v <= 0 || Double.isNaN(v) || Double.isInfinite(v)) {
+                    pl.msg().send(p, "preco-invalido");
+                    venda(p, plot, price, cur);
+                    return;
+                }
+                venda(p, plot, v, cur);
+            }, () -> venda(p, plot, price, cur)));
+
+        m.set(slot("venda", "confirmar", 13), build("venda", "confirmar", "preco", precoTxt, "moeda", moedaTxt), e -> {
             if (price <= 0) {
                 pl.msg().send(p, "preco-invalido");
                 return;
             }
             p.closeInventory();
-            a.sell(p, plot, price);
+            a.sell(p, plot, price, cur);
         });
+
         back(m, e -> gerenciar(p, plot));
+        open(p, m);
+    }
+
+    /** Lista das economias detectadas (mesmo posicionamento das outras listas). Clicar escolhe e volta ao menu de venda. */
+    public void economias(final Player p, final Plot plot, final double price, final String atual, final int page) {
+        final List<String> opts = pl.economy().opcoes();
+        Menu m = create("economias", 6, "id", plot.id());
+        int per = LIST_PER_PAGE;
+        int pages = Math.max(1, (opts.size() + per - 1) / per);
+        int pg = Math.max(0, Math.min(page, pages - 1));
+        for (int i = 0; i < per && pg * per + i < opts.size(); i++) {
+            final String o = opts.get(pg * per + i);
+            String key = o.equals(atual) ? "economia-ativa" : "economia";
+            m.set(listSlot(i), build("economias", key, "moeda", pl.economy().rotulo(o), "exemplo", pl.economy().fmt(1000, o)),
+                e -> venda(p, plot, price, o));
+        }
+        final int fpg = pg;
+        if (pg > 0) m.set(48, nav("anterior"), e -> economias(p, plot, price, atual, fpg - 1));
+        if (pg < pages - 1) m.set(50, nav("proximo"), e -> economias(p, plot, price, atual, fpg + 1));
+        back(m, e -> venda(p, plot, price, atual));
         open(p, m);
     }
 
@@ -508,14 +656,25 @@ public final class Menus implements Listener {
     // O admin edita um rascunho (WorldSpec) guardado em memória; só "Criar mundo" grava no banco e gera.
 
     private final java.util.Map<UUID, WorldSpec> drafts = new java.util.HashMap<UUID, WorldSpec>();
+    /** Nome do mundo em que o admin está trabalhando (existente = editar; ainda não existe = criar). */
+    private final java.util.Map<UUID, String> targets = new java.util.HashMap<UUID, String>();
 
     private WorldSpec draft(Player p) {
         WorldSpec d = drafts.get(p.getUniqueId());
         if (d == null) {
-            d = pl.worldReady() ? pl.spec().copy() : WorldSpec.fromConfig(pl.worldCfg());
+            String n = targets.get(p.getUniqueId());
+            WorldEntry e = n == null ? null : pl.worldEntry(n);
+            d = e != null ? e.spec.copy() : WorldSpec.fromConfig(pl.worldCfg());
+            d.name = n;
             drafts.put(p.getUniqueId(), d);
         }
         return d;
+    }
+
+    /** A grade (tamanho/rua/deslocamento) do mundo ativo não muda enquanto houver terrenos. */
+    private boolean geoLocked(WorldSpec d) {
+        WorldEntry e = pl.worldEntry(d.name);
+        return e != null && e == pl.activeEntry() && !pl.plots().all().isEmpty();
     }
 
     /** Vale para criar e para editar o mundo: só admin, e não durante uma regeneração. */
@@ -539,7 +698,7 @@ public final class Menus implements Listener {
     private Object[] values(WorldSpec s) {
         String none = ChatColor.stripColor(pl.msg().get("nenhuma"));
         return new Object[] {
-            "nome", pl.worldCfg().getString("nome", "plots"),
+            "nome", s.name == null ? "?" : s.name,
             "tamanho", s.size, "largura-rua", s.road, "offx", s.offX, "offz", s.offZ,
             "altura-plot", s.plotY, "altura-rua", s.roadY, "altura-muro", s.wallY,
             "gen-min", s.genMin, "gen-max", s.genMax,
@@ -557,15 +716,115 @@ public final class Menus implements Listener {
         return r;
     }
 
+    // ---------------------------------------------------------------- mundos (só admin)
+    //
+    // Pode haver vários mundos (nomeados), mas só um é o ativo: o que os jogadores usam.
+
+    private Object[] worldValues(WorldEntry e) {
+        boolean on = e == pl.activeEntry();
+        return join(values(e.spec), "terrenos", on ? pl.plotCount() : 0,
+            "status", pl.msg().get(on ? "mundo-status-ativo" : "mundo-status-inativo"));
+    }
+
+    /** Lista dos mundos, com o botão para criar um novo. */
+    public void mundos(final Player p) {
+        if (!act().isAdmin(p)) {
+            pl.msg().send(p, "sem-permissao");
+            return;
+        }
+        List<WorldEntry> list = pl.worldList();
+        Menu m = create("mundos", 5, "total", list.size(), "max", CorePlots.MAX_WORLDS);
+        int[] slots = {10, 11, 12, 13, 14, 15, 16, 19, 20, 21};
+        for (int i = 0; i < Math.min(slots.length, list.size()); i++) {
+            final WorldEntry e = list.get(i);
+            String key = e == pl.activeEntry() ? "ativo" : "inativo";
+            m.set(slots[i], build("mundos", key, worldValues(e)), ev -> mundo(p, e));
+        }
+        m.set(slot("mundos", "novo", 4), build("mundos", "novo", "total", list.size(), "max", CorePlots.MAX_WORLDS), ev -> novoMundo(p));
+        back(m, ev -> admin(p));
+        open(p, m);
+    }
+
+    /** Ações de um mundo: ir até ele, ativar, editar e deletar. */
+    public void mundo(final Player p, final WorldEntry e) {
+        if (!act().isAdmin(p)) {
+            pl.msg().send(p, "sem-permissao");
+            return;
+        }
+        final boolean on = e == pl.activeEntry();
+        Object[] kv = worldValues(e);
+        Menu m = create("mundo", 3, kv);
+        m.set(slot("mundo", "info", 4), build("mundo", "info", kv), null);
+        m.set(slot("mundo", "teleportar", 10), build("mundo", "teleportar", kv), ev -> { p.closeInventory(); pl.irMundo(p, e.name); });
+        if (on) {
+            m.set(slot("mundo", "ativar", 12), build("mundo", "ja-ativo", kv), null);
+        } else {
+            m.set(slot("mundo", "ativar", 12), build("mundo", "ativar", kv), ev -> {
+                pl.ativarMundo(p, e.name);
+                mundo(p, e);
+            });
+        }
+        m.set(slot("mundo", "editar", 14), build("mundo", "editar", kv), ev -> editarMundo(p, e));
+        m.set(slot("mundo", "deletar", 16), build("mundo", "deletar", kv), ev -> {
+            if (on && pl.plotCount() > 0) pl.msg().send(p, "mundo-delete-aviso", "nome", e.name, "total", pl.plotCount());
+            confirm(p, "deletar", () -> {
+                pl.deletarMundo(p, e.name);
+                Bukkit.getScheduler().runTask(pl.getLoader(), new Runnable() {
+                    @Override public void run() { if (p.isOnline()) mundos(p); }
+                });
+            });
+        });
+        back(m, ev -> mundos(p));
+        open(p, m);
+    }
+
+    /** Pergunta o nome no chat e abre o editor de um mundo novo (com os valores iniciais do mundo.yml). */
+    private void novoMundo(final Player p) {
+        if (!canCreate(p)) return;
+        if (pl.worldList().size() >= CorePlots.MAX_WORLDS) {
+            pl.msg().send(p, "mundo-limite", "max", CorePlots.MAX_WORLDS);
+            return;
+        }
+        ask(p, "digite-nome-mundo", new Object[0], txt -> {
+            String n = txt.trim().toLowerCase(java.util.Locale.ROOT);
+            if (!CorePlots.validWorldName(n)) {
+                pl.msg().send(p, "mundo-nome-invalido", "nome", txt);
+                mundos(p);
+                return;
+            }
+            if (pl.worldEntry(n) != null || Bukkit.getWorld(n) != null) {
+                pl.msg().send(p, "mundo-existe", "nome", n);
+                mundos(p);
+                return;
+            }
+            drafts.remove(p.getUniqueId());
+            targets.put(p.getUniqueId(), n);
+            criarMundo(p);
+        }, () -> mundos(p));
+    }
+
+    /** Abre o editor com os valores atuais de um mundo existente. */
+    private void editarMundo(final Player p, WorldEntry e) {
+        if (!canCreate(p)) return;
+        drafts.remove(p.getUniqueId());
+        targets.put(p.getUniqueId(), e.name);
+        criarMundo(p);
+    }
+
     /** Hub de criação (mundo ainda não existe) ou de edição (mundo já criado). */
     public void criarMundo(final Player p) {
         if (!canCreate(p)) return;
-        final boolean edit = pl.worldReady();
+        if (targets.get(p.getUniqueId()) == null) {
+            mundos(p);
+            return;
+        }
         final WorldSpec d = draft(p);
+        final WorldEntry target = pl.worldEntry(d.name);
+        final boolean edit = target != null;
         Object[] kv = values(d);
         Menu m = create(edit ? "editar-mundo" : "criar-mundo", 4, kv);
         m.set(slot("criar-mundo", "geometria", 10), build("criar-mundo", "geometria", kv), e -> {
-            if (pl.worldReady() && !pl.plots().all().isEmpty()) {
+            if (geoLocked(d)) {
                 pl.msg().send(p, "geometria-travada");
                 return;
             }
@@ -584,15 +843,17 @@ public final class Menus implements Listener {
                 if (!canCreate(p)) return;
                 p.closeInventory();
                 drafts.remove(p.getUniqueId());
-                pl.aplicarMundo(p, d, false);
+                targets.remove(p.getUniqueId());
+                pl.aplicarMundo(p, d.name, d, false);
             });
             m.set(slot("editar-mundo", "aplicar-regenerar", 24), build("editar-mundo", "aplicar-regenerar", kv),
                 e -> confirm(p, "regenerar", () -> {
                     if (!canCreate(p)) return;
                     drafts.remove(p.getUniqueId());
-                    pl.aplicarMundo(p, d, true);
+                    targets.remove(p.getUniqueId());
+                    pl.aplicarMundo(p, d.name, d, true);
                 }));
-            back(m, e -> admin(p));
+            back(m, e -> { drafts.remove(p.getUniqueId()); targets.remove(p.getUniqueId()); mundo(p, target); });
         } else {
             m.set(slot("criar-mundo", "padroes", 16), build("criar-mundo", "padroes", kv), e -> {
                 drafts.remove(p.getUniqueId());
@@ -600,15 +861,16 @@ public final class Menus implements Listener {
             });
             m.set(slot("criar-mundo", "confirmar", 22), build("criar-mundo", "confirmar", kv), e -> {
                 if (!canCreate(p)) return;
-                if (pl.worldReady()) {
-                    pl.msg().send(p, "mundo-ja-criado");
+                if (pl.worldEntry(d.name) != null) {
+                    pl.msg().send(p, "mundo-existe", "nome", d.name);
                     return;
                 }
                 p.closeInventory();
                 drafts.remove(p.getUniqueId());
-                pl.criarMundo(p, d);
+                targets.remove(p.getUniqueId());
+                pl.criarMundo(p, d.name, d);
             });
-            back(m, e -> principal(p));
+            back(m, e -> { drafts.remove(p.getUniqueId()); targets.remove(p.getUniqueId()); mundos(p); });
         }
         open(p, m);
     }
@@ -659,6 +921,7 @@ public final class Menus implements Listener {
         awaitingText.remove(e.getPlayer().getUniqueId());
         awaiting.remove(e.getPlayer().getUniqueId());
         drafts.remove(e.getPlayer().getUniqueId());
+        targets.remove(e.getPlayer().getUniqueId());
     }
 
     /** Item de número do rascunho: clique, digite no chat. min/max só orientam (o valor é ajustado ao limite válido). */
@@ -687,11 +950,11 @@ public final class Menus implements Listener {
 
     private void criarGeometria(final Player p) {
         if (!canCreate(p)) return;
-        if (pl.worldReady() && !pl.plots().all().isEmpty()) {
+        final WorldSpec d = draft(p);
+        if (geoLocked(d)) {
             pl.msg().send(p, "geometria-travada");
             return;
         }
-        final WorldSpec d = draft(p);
         Menu m = create("criar-geometria", 3, values(d));
         Runnable again = () -> criarGeometria(p);
         num(p, m, "criar-geometria", "tamanho", slot("criar-geometria", "tamanho", 10), d, () -> d.size, v -> d.size = v,
@@ -830,27 +1093,30 @@ public final class Menus implements Listener {
             return;
         }
         final EconomyLink eco = pl.economy();
-        Menu m = new Menu(Msg.color(cfg.getString("menus.admin.titulo", "admin")), Math.max(5, rows("admin", 5)));
-        m.set(4, build("admin", "fonte", "fonte", eco.fonte(), "moeda", eco.moeda().isEmpty() ? "-" : eco.moeda()), null);
+        Menu m = new Menu(Msg.color(cfg.getString("menus.admin.titulo", "admin")), Math.max(5, rows("admin", 6)));
+        m.set(slot("admin", "fonte", 4), build("admin", "fonte", "fonte", eco.fonte(), "moeda", eco.moeda().isEmpty() ? "-" : eco.moeda()), null);
         List<String> moedas = eco.moedas();
-        for (int i = 0; i < Math.min(18, moedas.size()); i++) {
+        List<Integer> ms = cfg.getIntegerList("menus.admin.moedas-slots");
+        if (ms.isEmpty()) for (int i = 9; i < 27; i++) ms.add(i);
+        for (int i = 0; i < Math.min(ms.size(), moedas.size()); i++) {
             final String c = moedas.get(i);
             boolean sel = c.equalsIgnoreCase(eco.moeda());
-            m.set(9 + i, build("admin", "moeda", "moeda", c, "selecionada", pl.msg().get(sel ? "sim" : "nao")),
+            m.set(ms.get(i), build("admin", "moeda", "moeda", c, "selecionada", pl.msg().get(sel ? "sim" : "nao")),
                 e -> { if (!act().perm(p, "coreplots.admin.economia")) return; eco.setMoeda(c); admin(p); });
         }
-        if (!pl.worldReady()) m.set(slot("admin", "criar-mundo", 28), build("admin", "criar-mundo"), e -> criarMundo(p));
-        else m.set(slot("admin", "editar-mundo", 28), build("admin", "editar-mundo", values(pl.spec())), e -> { drafts.remove(p.getUniqueId()); criarMundo(p); });
-        m.set(slot("admin", "debug", 30), build("admin", "debug"), e -> { p.closeInventory(); p.performCommand("plot admin economia debug"); });
-        if (pl.worldReady()) m.set(slot("admin", "mundo-info", 34), build("admin", "mundo-info", values(pl.spec())), null);
-        m.set(slot("admin", "recarregar", 32), build("admin", "recarregar"), e -> { if (!act().perm(p, "coreplots.admin.reload")) return; pl.reloadAll(); admin(p); });
         String[] recursos = {"mesclar", "borda", "parede"};
-        int rs = slot("admin", "recursos", 36);
+        int[] recSlots = {29, 31, 33};
         for (int i = 0; i < recursos.length; i++) {
             final String r = recursos[i];
-            m.set(rs + i, build("admin", "recurso-" + r, "estado", yn(act().recurso(r))),
+            m.set(slot("admin", "recurso-" + r, recSlots[i]), build("admin", "recurso-" + r, "estado", yn(act().recurso(r))),
                 e -> { if (!act().perm(p, "coreplots.admin.recursos")) return; act().setRecurso(r, !act().recurso(r)); admin(p); });
         }
+        m.set(slot("admin", "mundos", 37), build("admin", "mundos", "total", pl.worldList().size(), "max", CorePlots.MAX_WORLDS,
+            "ativo", pl.activeEntry() == null ? ChatColor.stripColor(pl.msg().get("nenhuma")) : pl.activeEntry().name), e -> mundos(p));
+        if (pl.worldReady()) m.set(slot("admin", "mundo-info", 39), build("admin", "mundo-info", values(pl.spec())), null);
+        if (pl.worldReady()) m.set(slot("admin", "flags-mundo", 47), build("admin", "flags-mundo"), e -> flagsMundo(p));
+        m.set(slot("admin", "recarregar", 41), build("admin", "recarregar"), e -> { if (!act().perm(p, "coreplots.admin.reload")) return; pl.reloadAll(); admin(p); });
+        m.set(slot("admin", "debug", 43), build("admin", "debug"), e -> { p.closeInventory(); p.performCommand("plot admin economia debug"); });
         back(m, e -> principal(p));
         open(p, m);
     }

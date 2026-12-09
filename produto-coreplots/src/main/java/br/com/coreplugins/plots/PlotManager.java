@@ -17,9 +17,38 @@ import org.bukkit.scheduler.BukkitTask;
 
 /** Terrenos em memória (consulta rápida nos eventos) com gravação no MySQL por trás. */
 public final class PlotManager {
+    /** Regras que o dono liga/desliga por terreno. Spawn natural de mobs NÃO é regra: é fixo no mundo (config: mobs-naturais). */
     public static final String[] FLAGS = {
-        "pvp", "monstros", "animais", "explosoes", "fogo", "interacao-visitantes", "fechado"
+        "pvp", "dano", "fome", "explosoes", "fogo", "mob-grief", "pisoteio",
+        "redstone", "crescimento", "folhas", "derretimento", "interacao-visitantes", "fechado"
     };
+
+    /** Valor de cada regra quando o config.yml (flags-padrao) não diz nada. */
+    private static final Map<String, Boolean> DEFAULTS = new HashMap<String, Boolean>();
+    static {
+        for (String f : new String[] {"dano", "fome", "redstone", "crescimento", "folhas", "derretimento"}) DEFAULTS.put(f, true);
+    }
+
+    private boolean defaultOf(String flag) {
+        Boolean d = DEFAULTS.get(flag);
+        return pl.getConfig().getBoolean("flags-padrao." + flag, d != null && d);
+    }
+
+    /**
+     * Regra forçada pelo admin para o mundo inteiro (config.yml: flags-mundo.&lt;regra&gt;).
+     * null = livre: cada terreno usa o que o dono escolheu. Boolean = vale para todos os terrenos, ruas e terrenos sem dono.
+     */
+    public Boolean worldFlag(String flag) {
+        String path = "flags-mundo." + flag;
+        if (!pl.getConfig().isBoolean(path)) return null;
+        return pl.getConfig().getBoolean(path);
+    }
+
+    /** Grava (ou limpa, com null) a regra forçada de uma flag para o mundo inteiro. */
+    public void setWorldFlag(String flag, Boolean value) {
+        pl.getConfig().set("flags-mundo." + flag, value);
+        pl.saveConfig();
+    }
 
     private final CorePlots pl;
     private final Map<PlotId, Plot> plots = new HashMap<PlotId, Plot>();
@@ -113,7 +142,7 @@ public final class PlotManager {
 
     public Plot create(PlotId id, UUID owner) {
         Plot p = new Plot(id, owner);
-        for (String f : FLAGS) p.flags().put(f, pl.getConfig().getBoolean("flags-padrao." + f, false));
+        for (String f : FLAGS) p.flags().put(f, defaultOf(f));
         plots.put(id, p);
         dirty(p);
         return p;
@@ -123,6 +152,18 @@ public final class PlotManager {
         plots.remove(p.id());
         dirtyIds.remove(p.id());
         pl.database().delete(p.id());
+    }
+
+    /** Remove todos os terrenos (memória e banco): usado ao deletar o mundo ativo. */
+    public void clearAll() throws SQLException {
+        if (saver != null) {
+            saver.cancel();
+            saver = null;
+        }
+        dirtyIds.clear();
+        busy.clear();
+        plots.clear();
+        pl.database().deleteAllPlots();
     }
 
     public List<Plot> ownedBy(UUID u) {
@@ -140,9 +181,11 @@ public final class PlotManager {
     }
 
     public boolean flag(PlotId id, String flag) {
+        Boolean forced = worldFlag(flag);
+        if (forced != null) return forced;
         Plot p = id == null ? null : plots.get(id);
         if (p != null && p.flags().containsKey(flag)) return p.flags().get(flag);
-        return pl.getConfig().getBoolean("flags-padrao." + flag, false);
+        return defaultOf(flag);
     }
 
     public Set<PlotId> busy() { return busy; }

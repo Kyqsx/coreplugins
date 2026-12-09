@@ -37,7 +37,7 @@ public final class PlotCommand implements CommandExecutor, TabCompleter {
 
     @Override
     public boolean onCommand(CommandSender s, Command c, String label, String[] a) {
-        String sub = a.length == 0 ? "menu" : a[0].toLowerCase(Locale.ROOT);
+        String sub = a.length == 0 ? "menu" : pl.aliases().resolve(a[0]);
         if (!pl.dbOk()) {
             msg().send(s, "banco-indisponivel");
             return true;
@@ -51,6 +51,8 @@ public final class PlotCommand implements CommandExecutor, TabCompleter {
             return true;
         }
         Player p = (Player) s;
+        // não depende do loader ter ligado 'permission:' ao comando: sem coreplots.use nada do /plot funciona
+        if (!act().perm(p, "coreplots.use")) return true;
         if (!pl.worldReady() && !sub.equals("menu")) {
             msg().send(p, "mundo-nao-criado");
             return true;
@@ -104,7 +106,14 @@ public final class PlotCommand implements CommandExecutor, TabCompleter {
                 Plot plot = here(p);
                 if (plot == null) break;
                 if (a.length < 2) pl.menus().venda(p, plot, 0);
-                else act().sell(p, plot, dbl(a[1]));
+                else {
+                    String cur = null;
+                    if (a.length > 2) {
+                        cur = pl.economy().achar(a[2]);
+                        if (cur == null) { msg().send(p, "moeda-invalida", "moedas", moedasTxt()); break; }
+                    }
+                    act().sell(p, plot, dbl(a[1]), cur);
+                }
                 break;
             }
             case "cancelarvenda": {
@@ -199,6 +208,12 @@ public final class PlotCommand implements CommandExecutor, TabCompleter {
         try { return Integer.parseInt(s); } catch (NumberFormatException e) { return 0; }
     }
 
+    private String moedasTxt() {
+        List<String> l = new java.util.ArrayList<String>();
+        for (String o : pl.economy().opcoes()) l.add(pl.economy().rotulo(o));
+        return String.join(", ", l);
+    }
+
     private static double dbl(String s) {
         try { return Double.parseDouble(s.replace(",", ".")); } catch (NumberFormatException e) { return -1; }
     }
@@ -267,7 +282,7 @@ public final class PlotCommand implements CommandExecutor, TabCompleter {
             "confiaveis", names(plot.trusted()),
             "membros", names(plot.members()),
             "negados", names(plot.denied()),
-            "venda", plot.forSale() ? pl.economy().fmt(plot.sale()) : msg().get("nao"));
+            "venda", plot.forSale() ? pl.economy().fmt(plot.sale(), plot.saleCurrency()) : msg().get("nao"));
     }
 
     private String names(java.util.Set<UUID> set) {
@@ -281,6 +296,8 @@ public final class PlotCommand implements CommandExecutor, TabCompleter {
 
     private void admin(CommandSender s, String[] a) {
         String sub = a.length == 0 ? "" : a[0].toLowerCase(Locale.ROOT);
+        if (sub.equals("flag")) sub = "flags"; // /plot admin flag e /plot admin flags usam o mesmo nó
+        if (sub.equals("perms")) sub = "permissoes"; // o alias precisa virar o nó real, senão cai em coreplots.admin.perms
         String node = "coreplots.admin" + (sub.isEmpty() ? "" : "." + sub);
         if (!s.hasPermission(node)) {
             msg().send(s, "sem-permissao", "permissao", node);
@@ -314,8 +331,31 @@ public final class PlotCommand implements CommandExecutor, TabCompleter {
                     s.sendMessage((s.hasPermission(n) ? "§a✔ " : "§c✘ ") + "§f" + n + (reg ? "" : " §8(não registrada)"));
                 }
                 break;
+            case "flags": {
+                if (a.length < 3) {
+                    if (s instanceof Player) pl.menus().flagsMundo((Player) s);
+                    else msg().send(s, "uso-admin-flag", "flags", String.join(", ", PlotManager.FLAGS));
+                    break;
+                }
+                String f = a[1].toLowerCase(Locale.ROOT);
+                if (!Arrays.asList(PlotManager.FLAGS).contains(f)) {
+                    msg().send(s, "uso-admin-flag", "flags", String.join(", ", PlotManager.FLAGS));
+                    break;
+                }
+                String v = a[2].toLowerCase(Locale.ROOT);
+                Boolean val;
+                if (v.equals("on") || v.equals("true") || v.equals("ligar")) val = Boolean.TRUE;
+                else if (v.equals("off") || v.equals("false") || v.equals("desligar")) val = Boolean.FALSE;
+                else if (v.equals("livre") || v.equals("free") || v.equals("auto")) val = null;
+                else {
+                    msg().send(s, "uso-admin-flag", "flags", String.join(", ", PlotManager.FLAGS));
+                    break;
+                }
+                act().setWorldFlag(s, f, val);
+                break;
+            }
             case "criarmundo":
-                if (s instanceof Player) pl.menus().criarMundo((Player) s);
+                if (s instanceof Player) pl.menus().mundos((Player) s);
                 else msg().send(s, "so-jogador");
                 break;
             case "definirdono": case "remover": case "ir": {
@@ -361,7 +401,7 @@ public final class PlotCommand implements CommandExecutor, TabCompleter {
         if (a.length == 1) {
             for (String x : SUBS) if (x.startsWith(cur) && (!x.equals("admin") || s.hasPermission("coreplots.admin"))) out.add(x);
         } else if (a.length == 2) {
-            String sub = a[0].toLowerCase(Locale.ROOT);
+            String sub = pl.aliases().resolve(a[0]);
             if (Arrays.asList("visitar", "confiar", "membro", "negar", "remover", "expulsar").contains(sub)) {
                 for (Player o : Bukkit.getOnlinePlayers()) if (o.getName().toLowerCase(Locale.ROOT).startsWith(cur)) out.add(o.getName());
             } else if (sub.equals("flag")) {
@@ -369,12 +409,18 @@ public final class PlotCommand implements CommandExecutor, TabCompleter {
             } else if (sub.equals("mesclar") || sub.equals("separar")) {
                 for (String d : Plot.DIR_NAMES) if (d.startsWith(cur)) out.add(d);
             } else if (sub.equals("admin") && s.hasPermission("coreplots.admin")) {
-                for (String x : new String[] {"reload", "economia", "criarmundo", "definirdono", "remover", "ir", "permissoes"}) if (x.startsWith(cur)) out.add(x);
+                for (String x : new String[] {"reload", "economia", "flags", "criarmundo", "definirdono", "remover", "ir", "permissoes"}) if (x.startsWith(cur)) out.add(x);
             }
-        } else if (a.length == 3 && a[0].equalsIgnoreCase("flag")) {
+        } else if (a.length == 3 && pl.aliases().resolve(a[0]).equals("flag")) {
             for (String x : new String[] {"on", "off"}) if (x.startsWith(cur)) out.add(x);
-        } else if (a.length == 3 && a[0].equalsIgnoreCase("admin") && a[1].equalsIgnoreCase("economia")) {
+        } else if (a.length == 3 && pl.aliases().resolve(a[0]).equals("admin") && a[1].equalsIgnoreCase("economia")) {
             if ("debug".startsWith(cur)) out.add("debug");
+        } else if (a.length == 3 && pl.aliases().resolve(a[0]).equals("admin") && (a[1].equalsIgnoreCase("flags") || a[1].equalsIgnoreCase("flag"))
+            && s.hasPermission("coreplots.admin.flags")) {
+            for (String f : PlotManager.FLAGS) if (f.startsWith(cur)) out.add(f);
+        } else if (a.length == 4 && pl.aliases().resolve(a[0]).equals("admin") && (a[1].equalsIgnoreCase("flags") || a[1].equalsIgnoreCase("flag"))
+            && s.hasPermission("coreplots.admin.flags")) {
+            for (String x : new String[] {"on", "off", "livre"}) if (x.startsWith(cur)) out.add(x);
         }
         return out;
     }

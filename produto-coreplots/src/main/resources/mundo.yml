@@ -1,12 +1,13 @@
 # ============ corePlots - mundo de terrenos ============
-# O mundo NÃO é criado automaticamente: um admin cria em /plot > Administração > Criar mundo.
+# Os mundos NÃO são criados automaticamente: um admin cria em /plot > Administração > Mundos de terrenos (cada mundo tem um nome
+# escolhido na hora; pode haver vários, mas só um é o ativo, o que os jogadores usam).
 # Os valores abaixo são só os INICIAIS do menu de criação: o admin ajusta tudo lá e o resultado fica gravado no banco.
-# Depois que o mundo existe, mudar aqui não muda o mundo. O nome e as regras (gamerules) são lidos daqui a cada partida.
+# Depois que o mundo existe, mudar aqui não muda o mundo. As regras (gamerules) são lidas daqui a cada partida e valem para todos os mundos.
 # Equivalência com o worlds.yml do PlotSquared está entre parênteses.
 
-nome: plots
-tamanho-plot: 42         # lado do terreno, 16 a 128                  (plot.size)
-largura-rua: 7           # 3 a 15                                     (road.width)
+nome: plots              # só usado para migrar o mundo de versões antigas (que tinha um mundo único); mundos novos escolhem o nome no menu
+tamanho-plot: 42         # lado do terreno, 16 a 200                  (plot.size)
+largura-rua: 7           # 3 a 100                                    (road.width)
 deslocamento-x: 0        # desloca a grade, -64 a 64                  (road.offset.x)
 deslocamento-z: 0        #                                            (road.offset.z)
 altura-chao: 64          # Y do piso dos terrenos                     (plot.height)
@@ -27,6 +28,6 @@ blocos:
   muro-livre: STONE_BRICK_SLAB      # topo do muro de terreno sem dono  (wall.block)
   muro-ocupado: SANDSTONE_SLAB      # topo do muro padrão de terreno com dono (wall.block_claimed; o dono pode trocar no menu)
 regras:                  # gamerules aplicadas ao mundo
-  doMobSpawning: true
+  doMobSpawning: true    # deixe true: os mobs naturais são bloqueados pelo plugin (config.yml: mobs-naturais); false também pararia os geradores
   doFireTick: false
   keepInventory: true

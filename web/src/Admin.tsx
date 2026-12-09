@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { brl, BUG_PLATFORM, BUG_STATUS, REVIEW_MAX_COMMENT } from './api';
+import { THEME_EVENT } from './components/ChristmasMode';
 import { Stars } from './components/Reviews';
 import { useCaptcha } from './components/Turnstile';
 import type { CaptchaConfig } from './components/Turnstile';
@@ -10,6 +11,7 @@ interface AProduct { id: string; name: string; description: string | null; activ
 interface AImage { id: number; position: number; contentType: string; sizeBytes: number }
 interface AVersion { id: number; productId: string; version: string; sha256: string; sizeBytes: number; createdAt: string; changelog: string | null; platforms?: string }
 interface ALoader { available: boolean; sizeBytes: number; sha256: string | null; updatedAt: string | null; source: 'database' | 'disk' | null }
+interface ATheme { christmas: boolean; snowIntensity: number; nightSky: boolean }
 interface ACheckin { enabled: boolean; rewardsCents: number[]; resetOnMiss: boolean }
 interface ACustomer { id: number; name: string; email: string; createdAt: string; balanceCents: number; role: string; emailVerified: boolean }
 interface AOrder { id: number; customerId: number; customerEmail: string; status: string; totalCents: number; createdAt: string; paidAt: string | null; items: string[]; kind: string; discountCents: number; bonusCents: number; couponCode: string | null; paidWithBalance: boolean; balanceCents: number }
@@ -96,8 +98,8 @@ const MAX_IMGS = 10;
 const fmtSize = (b: number) => (b > 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB');
 
 // ---------- página ----------
-type Tab = 'resumo' | 'produtos' | 'pedidos' | 'clientes' | 'cupons' | 'anuncios' | 'checkin' | 'servidores' | 'avaliacoes' | 'bugs';
-const TABS: [Tab, string][] = [['resumo', 'Resumo'], ['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['cupons', 'Cupons'], ['anuncios', 'Anúncios'], ['checkin', 'Check-in'], ['servidores', 'Servidores'], ['avaliacoes', 'Avaliações'], ['bugs', 'Bugs']];
+type Tab = 'resumo' | 'produtos' | 'pedidos' | 'clientes' | 'cupons' | 'anuncios' | 'checkin' | 'natal' | 'servidores' | 'avaliacoes' | 'bugs';
+const TABS: [Tab, string][] = [['resumo', 'Resumo'], ['produtos', 'Produtos'], ['pedidos', 'Pedidos'], ['clientes', 'Clientes'], ['cupons', 'Cupons'], ['anuncios', 'Anúncios'], ['checkin', 'Check-in'], ['natal', 'Natal'], ['servidores', 'Servidores'], ['avaliacoes', 'Avaliações'], ['bugs', 'Bugs']];
 
 export function AdminPage() {
   const [authed, setAuthed] = useState(false);
@@ -135,6 +137,7 @@ export function AdminPage() {
       {tab === 'cupons' && <Coupons />}
       {tab === 'anuncios' && <Announcements />}
       {tab === 'checkin' && <CheckinAdmin />}
+      {tab === 'natal' && <ChristmasAdmin />}
       {tab === 'servidores' && <Servers />}
       {tab === 'avaliacoes' && <ReviewsAdmin />}
       {tab === 'bugs' && <Bugs />}
@@ -621,6 +624,57 @@ function CheckinAdmin() {
             <span className="muted">{days.length} {days.length === 1 ? 'dia' : 'dias'} (máx. 31) · cada prêmio de R$ 0,00 a R$ 500,00</span>
           </div>
           <div><button className="btn primary" disabled={busy || !cfg.ready}><i className="fa-solid fa-floppy-disk" aria-hidden="true" /> {busy ? 'Salvando…' : 'Salvar configuração'}</button></div>
+        </form>
+      </section>
+    </div>
+  );
+}
+
+// ---------- modo natal ----------
+const SNOW_LEVELS: [number, string][] = [[1, 'Leve'], [2, 'Média'], [3, 'Nevasca']];
+
+function ChristmasAdmin() {
+  const cfg = useLoad<ATheme | null>('/theme', null);
+  const [christmas, setChristmas] = useState(false);
+  const [nightSky, setNightSky] = useState(true);
+  const [level, setLevel] = useState(3);
+  const [note, setNote] = useState<{ ok: boolean; t: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!cfg.data) return;
+    setChristmas(cfg.data.christmas); setNightSky(cfg.data.nightSky); setLevel(cfg.data.snowIntensity);
+  }, [cfg.data]);
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNote(null); setBusy(true);
+    try {
+      const saved = await acall<ATheme>('PUT', '/theme', { christmas, snowIntensity: level, nightSky });
+      window.dispatchEvent(new CustomEvent(THEME_EVENT, { detail: saved })); // este navegador já mostra a mudança
+      setNote({ ok: true, t: saved.christmas ? 'Modo Natal ativado. Os visitantes veem a neve em até 30 segundos.' : 'Modo Natal desativado.' });
+      cfg.reload();
+    } catch (x) { setNote({ ok: false, t: emsg(x) }); }
+    finally { setBusy(false); }
+  };
+
+  return (
+    <div className="stack admin-natal">
+      {cfg.err && <p className="notice bad" role="alert">{cfg.err}</p>}
+      {note && <p className={'notice' + (note.ok ? '' : ' bad')} role={note.ok ? 'status' : 'alert'}>{note.t}</p>}
+      <section className="card admin-natal-card">
+        <header className="cart-group-head"><h3><i className="fa-solid fa-snowflake" aria-hidden="true" /> Modo Natal</h3></header>
+        <form className="stack" onSubmit={save}>
+          <p className="muted">Faz nevar em todas as páginas do site. O céu pode escurecer para os flocos aparecerem melhor. Nada é alterado nos dados da loja: é só a aparência.</p>
+          <label className="row admin-checkin-option"><input type="checkbox" checked={christmas} onChange={e => setChristmas(e.target.checked)} />Modo Natal ativado ({cfg.ready ? (cfg.data?.christmas ? 'no ar agora' : 'desligado agora') : '…'})</label>
+          <label className="row admin-checkin-option"><input type="checkbox" checked={nightSky} onChange={e => setNightSky(e.target.checked)} />Tema escuro (céu noturno com estrelas e lua + cards, modais e textos escuros)</label>
+          <fieldset className="admin-natal-level">
+            <legend className="tag">Intensidade da neve</legend>
+            <div className="row" role="group" aria-label="Intensidade da neve">
+              {SNOW_LEVELS.map(([v, l]) => <button type="button" key={v} className={'btn small' + (level === v ? ' primary' : '')} aria-pressed={level === v} onClick={() => setLevel(v)}>{l}</button>)}
+            </div>
+          </fieldset>
+          <div><button className="btn primary" disabled={busy || !cfg.ready}><i className="fa-solid fa-floppy-disk" aria-hidden="true" /> {busy ? 'Salvando…' : 'Salvar'}</button></div>
         </form>
       </section>
     </div>

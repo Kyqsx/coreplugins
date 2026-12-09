@@ -56,25 +56,41 @@ A ponte com o coreEconomias usa o mesmo contrato do coreSpawners (getService/get
 
 ## Permissões
 
-Cada ação tem a sua (padrão: jogadores `true`, admin `op`). `coreplots.gerenciar` continua existindo como atalho que concede todas as de gerenciar o próprio terreno.
+Mesmo modelo do coreEconomias: **ninguém tem as permissões de jogador por padrão**, é preciso conceder. Admin (`coreplots.admin`, padrão OP) tem tudo.
 
-| Ação | Permissão |
-|---|---|
-| Abrir /plot e menus | `coreplots.use` |
-| Adquirir (/plot adquirir, auto) | `coreplots.claim` |
-| Ir para o terreno / definir ponto | `coreplots.casa` / `coreplots.definircasa` |
-| Visitar / ver info | `coreplots.visitar` / `coreplots.info` |
-| Confiar, membro, negar, remover, expulsar | `coreplots.pessoas` |
-| Flags / bioma | `coreplots.flags` / `coreplots.bioma` |
-| Borda / parede | `coreplots.borda` / `coreplots.parede` |
-| Mesclar / separar | `coreplots.mesclar` / `coreplots.separar` |
-| Limpar / abandonar | `coreplots.limpar` / `coreplots.abandonar` |
-| Vender e cancelar venda | `coreplots.vender` |
-| Mercado (ver e comprar) | `coreplots.mercado` |
-| Sem preço / sem limite | `coreplots.gratis` / `coreplots.limite.ilimitado` |
-| Admin | `coreplots.admin` (menu) e `coreplots.admin.<reload|economia|criarmundo|definirdono|remover|ir|recursos|permissoes>` |
-| Construir/entrar em qualquer terreno | `coreplots.admin.bypass` |
+- `coreplots.player` — pacote que libera `use`, `claim`, `casa`, `visitar`, `info`, `mercado` e `gerenciar`.
+- `coreplots.gerenciar` — atalho: pessoas, flags, bioma, borda, parede, mesclar, separar, limpar, abandonar, vender, definircasa.
+- Nós avulsos: `coreplots.use`, `claim`, `casa`, `definircasa`, `visitar`, `info`, `pessoas`, `flags`, `bioma`, `borda`, `parede`, `mesclar`, `separar`, `limpar`, `abandonar`, `vender`, `mercado`.
+- `coreplots.gratis`, `coreplots.limite.ilimitado`, `coreplots.limite.<n>` — extras (ninguém por padrão).
+- `coreplots.admin` e `coreplots.admin.<reload|economia|criarmundo|definirdono|remover|ir|recursos|permissoes>`, `coreplots.admin.bypass` — padrão OP.
 
-Atenção: `coreplots.adquirir` foi renomeada para `coreplots.claim`.
+LuckPerms: `/lp group default permission set coreplots.player true`; negar algo: `/lp group novato permission set coreplots.vender false`.
 
-`/plot admin permissoes` lista todas as permissões do plugin e mostra se você tem cada uma (e se estão registradas no servidor).
+## Menus e cabeças personalizadas
+Todos os menus ficam em `menus.yml` (título, linhas, slot, material, nome e lore), no mesmo estilo do coreSpawners/coreEconomias.
+O `material` aceita o nome de um material, `head:<jogador>`, ou uma textura: `texture:http://textures.minecraft.net/texture/<hash>`,
+`texture:<hash>` ou `texture:<base64>` (também vale colar a URL direto). Textura inválida mostra a cabeça padrão.
+Exemplo (já usado no botão "Pessoas"): `material: 'texture:http://textures.minecraft.net/texture/2697feadbb30fccea4324c8d798acf3dd213650a5b8d66024c730aa2d9939556'`.
+Apague o `menus.yml` do servidor para gerar o novo.
+
+## Vários mundos
+Em `/plot` > Administração > **Mundos de terrenos** o admin cria mundos com nome (2 a 24 caracteres: letras minúsculas, números, `-` e `_`; até 10).
+Todos são carregados, mas **só um é o ativo**: é nele que os jogadores adquirem terrenos (`/plot auto`, `adquirir`...). Os outros servem para teste.
+- **Criar**: botão "Novo mundo" > digite o nome no chat > ajuste a geração > "Criar mundo". O primeiro mundo criado já fica ativo.
+- **Ativar**: dentro do mundo, "Tornar ativo". Só troca se o ativo atual estiver sem terrenos com dono.
+- **Editar**: os mesmos ajustes de geração, aplicados só aos chunks novos ou regenerando.
+- **Deletar**: descarrega o mundo, apaga a pasta e os valores no banco. Se for o mundo ativo, os terrenos dele também são apagados (pede confirmação).
+- **Ir até o mundo**: teleporta o admin para o cruzamento central.
+Mundos de versões antigas (um só) são migrados sozinhos, mantendo o nome do `mundo.yml`, e ficam como o mundo ativo.
+
+## Venda de terrenos
+
+- `/plot vender` abre o menu: clique em **Economia** para abrir a lista (cada moeda do coreEconomias e o Vault, detectados sozinhos) e em **Valor** para digitar no chat; depois confirme para colocar o terreno à venda.
+- Por comando: `/plot vender <preço> [economia]`.
+- Cada terreno guarda a economia em que foi anunciado (coluna `sale_currency`, criada automaticamente); o comprador paga e o vendedor recebe nela.
+
+## Regras (flags) dos terrenos
+
+Menu do terreno > Regras, ou `/plot flag <regra> <on|off>`: `pvp`, `dano`, `fome`, `explosoes`, `fogo`, `mob-grief`, `pisoteio`, `redstone`, `crescimento`, `folhas`, `derretimento`, `interacao-visitantes`, `fechado`. Valores iniciais em `flags-padrao` no config.yml.
+
+O spawn natural de mobs não é mais uma regra por terreno: fica desligado em todo o mundo (`mobs-naturais: false`); só nascem mobs de gerador (spawner, coreSpawners), ovos e comandos.

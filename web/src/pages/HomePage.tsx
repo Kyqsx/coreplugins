@@ -3,6 +3,7 @@ import { api, brl, imageUrl } from '../api';
 import type { CatalogItem, Session } from '../api';
 import { categoriesOf, setCategories, setCategoryFilter, useCatalogFilter } from '../lib/catalogFilter';
 import { msg } from '../lib/format';
+import { art, useXmas } from '../lib/xmas';
 
 // ---------- vitrine ----------
 export function HomePage({ cart, setCart, session, openCart, openAuth }: { cart: string[]; setCart: (c: string[]) => void; session: Session | null; openCart: () => void; openAuth: (m: 'login' | 'register') => void }) {
@@ -10,6 +11,7 @@ export function HomePage({ cart, setCart, session, openCart, openAuth }: { cart:
   const [owned, setOwned] = useState<Set<string>>(new Set());
   const [err, setErr] = useState('');
   const { filter: stored } = useCatalogFilter();
+  const xmas = useXmas();
 
   useEffect(() => { api.catalog().then(setItems).catch(e => setErr(msg(e))); }, []);
   useEffect(() => {
@@ -33,7 +35,7 @@ export function HomePage({ cart, setCart, session, openCart, openAuth }: { cart:
           <img className="cloud c2" src="/art/cloud2.svg" alt="" />
           <img className="cloud c3" src="/art/cloud.svg" alt="" />
           <img className="isle small" src="/art/island-small.svg" alt="" />
-          <img className="isle big" src="/art/island-big.svg" alt="" />
+          <img className="isle big" src={art('island-big', xmas)} alt="" />
         </div>
         <div className="sky-copy">
           <h1>Plugins para seu servidor de <span>minecraft</span></h1>
@@ -98,7 +100,7 @@ export function HomePage({ cart, setCart, session, openCart, openAuth }: { cart:
       </div>
 
       <section className="cta" aria-label="Chamada final">
-        <img className="cta-isle" src="/art/island-house.svg" alt="" />
+        <img className="cta-isle" src={art('island-house', xmas)} alt="" />
         <div>
           <h2>Pronto para decolar?</h2>
           <p className="muted">Crie sua conta, compre o primeiro plugin e deixe o servidor rodando em minutos.</p>

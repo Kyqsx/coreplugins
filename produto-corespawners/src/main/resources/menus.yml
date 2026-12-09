@@ -37,7 +37,7 @@ main:
       - ''
   drops:
     slot: 13
-    material: CHEST
+    material: 'http://textures.minecraft.net/texture/4b607f452deea6bd9f8114d43dd43402e93f9af2c8fa680f29048ad0b47aeea3'
     name: '&a&lDrops'
     lore:
       - '&7Veja, venda ou colete os drops'
@@ -48,7 +48,7 @@ main:
       - '&e» Clique para abrir.'
   upgrades:
     slot: 14
-    material: ANVIL
+    material: 'http://textures.minecraft.net/texture/68af2054034386522bbf1903de72635204a59ca7e438cef733b32bcc4d447d5f'
     name: '&a&lUpgrades'
     lore:
       - '&7Melhore a quantidade de drops'
@@ -57,7 +57,7 @@ main:
       - '&e» Clique para abrir.'
   boosters:
     slot: 15
-    material: EXPERIENCE_BOTTLE
+    material: 'http://textures.minecraft.net/texture/48b81d8935fc101e35f3e54f537b612822f18faf752a90037cc4215a5dc881ef'
     name: '&d&lBoosters'
     lore:
       - '&7Veja os boosters ativos.'
@@ -68,7 +68,7 @@ main:
   friends:
     slot: 16
     # Cabeça personalizada (URL da textura). Troque pela URL de outra cabeça se quiser.
-    material: 'texture:http://textures.minecraft.net/texture/2697feadbb30fccea4324c8d798acf3dd213650a5b8d66024c730aa2d9939556'
+    material: 'http://textures.minecraft.net/texture/76c2c5a010614493a9cfc642fd84be421fad13178b71759021b0449c0fa45145'
     name: '&b&lAmigos'
     lore:
       - '&7Quem pode usar este gerador.'
@@ -78,7 +78,7 @@ main:
       - '&e» Clique para gerenciar.'
   status:
     slot: 12
-    material: LEVER
+    material: 'http://textures.minecraft.net/texture/e861292e00a36de13f42cd99ede68b19ff584ea862b0c433c8043005940ab78f'
     name: '&6&lLigar / desligar'
     lore:
       - '&7Pausa ou retoma a geração de mobs.'
@@ -88,7 +88,7 @@ main:
       - '&e» Clique para alternar.'
   public:
     slot: 24
-    material: ENDER_EYE
+    material: 'http://textures.minecraft.net/texture/5577c4de1f51a70722023e856b543cd570f1d0ee6b9d167b59028ce1bc92e458'
     name: '&5&lGerador público'
     lore:
       - '&7Qualquer jogador pode matar os mobs.'
@@ -98,7 +98,7 @@ main:
       - '&e» Clique para alternar.'
   hologram:
     slot: 25
-    material: NAME_TAG
+    material: 'http://textures.minecraft.net/texture/87ee4e4895a9c6e24336e24665c5638272a3feeac955882ff92ae3215ae7f'
     name: '&f&lHolograma'
     lore:
       - '&7Mostra as informações sobre o gerador.'
@@ -108,7 +108,7 @@ main:
       - '&e» Clique para alternar.'
   autosell:
     slot: 23
-    material: GOLD_INGOT
+    material: 'http://textures.minecraft.net/texture/533fc9a45be13ca57a78b21762c6e1262dae411f13048b963d972a29e07096ab'
     name: '&6&lVenda automática'
     lore:
       - '&7Vende os drops na hora em que'
@@ -139,7 +139,7 @@ drops:
       - '&8Para guardar de volta, clique no item'
       - '&8no seu inventário (shift = todos).'
   sell-all:
-    material: EMERALD
+    material: 'http://textures.minecraft.net/texture/533fc9a45be13ca57a78b21762c6e1262dae411f13048b963d972a29e07096ab'
     name: '&a&lVender tudo'
     lore:
       - '&7Vende todos os drops armazenados.'
@@ -158,7 +158,7 @@ upgrades:
   back-slot: 22
   # Placeholders extras: {level} {max} {value} {next} {price}
   drops:
-    material: EYE_OF_ENDER
+    material: 'http://textures.minecraft.net/texture/d0d7537a8e762fc3add9ecb207382d64b8bcec24948a36b5f1c60a7fdef6e9fd'
     name: '&a&lUpgrade de Drops'
     lore:
       - '&7Cada mob passa a gerar mais drops.'
@@ -169,7 +169,7 @@ upgrades:
       - ''
       - '&e» Clique para comprar.'
   drops-max:
-    material: EYE_OF_ENDER
+    material: http://textures.minecraft.net/texture/d0d7537a8e762fc3add9ecb207382d64b8bcec24948a36b5f1c60a7fdef6e9fd
     name: '&a&lUpgrade de Drops'
     glow: true
     lore:
@@ -180,7 +180,7 @@ upgrades:
       - ''
       - '&c✖ Nível máximo.'
   speed:
-    material: EXPERIENCE_BOTTLE
+    material: 'http://textures.minecraft.net/texture/ea55df70b0903c4b89474405380062cc7c41b1e1bbba00a8274e084951fde537'
     name: '&b&lUpgrade de Velocidade'
     lore:
       - '&7Os mobs são gerados mais rápido.'
@@ -191,7 +191,7 @@ upgrades:
       - ''
       - '&e» Clique para comprar.'
   speed-max:
-    material: EXPERIENCE_BOTTLE
+    material: 'http://textures.minecraft.net/texture/ea55df70b0903c4b89474405380062cc7c41b1e1bbba00a8274e084951fde537'
     name: '&b&lUpgrade de Velocidade'
     glow: true
     lore:
@@ -222,7 +222,7 @@ friends:
       - ''
       - '&e» Botão direito &7para remover.'
   add:
-    material: PAPER
+    material: 'http://textures.minecraft.net/texture/76c2c5a010614493a9cfc642fd84be421fad13178b71759021b0449c0fa45145'
     name: '&a&lAdicionar amigo'
     lore:
       - '&7Clique e digite o nome no chat.'
@@ -247,7 +247,7 @@ boosters:
   # Placeholders extras: {state} {booster} {multiplier} {time}
   drops:
     slot: 11
-    material: EXPERIENCE_BOTTLE
+    material: 'http://textures.minecraft.net/texture/d0d7537a8e762fc3add9ecb207382d64b8bcec24948a36b5f1c60a7fdef6e9fd'
     name: '&6&lBooster de Drops'
     lore:
       - ''
@@ -257,7 +257,7 @@ boosters:
       - ' &8• &7Tempo restante: &f{time}'
   speed:
     slot: 13
-    material: SUGAR
+    material: 'http://textures.minecraft.net/texture/ea55df70b0903c4b89474405380062cc7c41b1e1bbba00a8274e084951fde537'
     name: '&b&lBooster de Velocidade'
     lore:
       - ''
@@ -267,7 +267,7 @@ boosters:
       - ' &8• &7Tempo restante: &f{time}'
   sell:
     slot: 15
-    material: GOLD_NUGGET
+    material: 'http://textures.minecraft.net/texture/533fc9a45be13ca57a78b21762c6e1262dae411f13048b963d972a29e07096ab'
     name: '&a&lBooster de Venda'
     lore:
       - ''

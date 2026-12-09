@@ -28,6 +28,8 @@ export interface BugReport { id: number; title: string; description: string; pro
 export const BUG_STATUS: Record<BugStatus, string> = { OPEN: 'Aberto', IN_REVIEW: 'Em análise', RESOLVED: 'Resolvido', REJECTED: 'Não é um bug' };
 export const BUG_PLATFORM: Record<string, string> = { bukkit: 'Spigot / Paper', bungee: 'BungeeCord', velocity: 'Velocity', site: 'Site / loja' };
 export const BUG_LIMITS = { files: 5, fileBytes: 5 * 1024 * 1024, totalBytes: 15 * 1024 * 1024, accept: '.png,.jpg,.jpeg,.gif,.webp,.log,.txt' };
+/** Aparência sazonal definida no painel admin (Modo Natal). */
+export interface SiteTheme { christmas: boolean; snowIntensity: number; nightSky: boolean }
 export type AnnouncementKind = 'COUPON' | 'SOON' | 'LAUNCH' | 'NOTICE';
 export interface Announcement { id: number; kind: AnnouncementKind; message: string; couponCode: string | null; linkLabel: string | null; linkUrl: string | null }
 export interface ReviewItem { id: number; authorName: string; rating: number; comment: string | null; adminReply: string | null; adminReplyAt: string | null; createdAt: string; updatedAt: string }
@@ -81,6 +83,7 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   catalog: () => call<CatalogItem[]>('GET', '/catalog'),
   announcements: () => call<Announcement[]>('GET', '/announcements'),
+  theme: () => call<SiteTheme>('GET', '/theme'),
   register: (name: string, email: string, password: string) => call<{ verificationRequired: boolean; email: string }>('POST', '/auth/register', { name, email, password }),
   resendVerification: (email: string) => call<{ ok: boolean; message: string }>('POST', '/auth/resend-verification', { email }),
   verifyEmail: (token: string) => call<{ ok: boolean }>('POST', '/auth/verify-email', { token }),

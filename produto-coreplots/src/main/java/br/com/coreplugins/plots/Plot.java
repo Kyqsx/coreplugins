@@ -36,6 +36,7 @@ public final class Plot {
     private int merged;
     private String biome;
     private double sale = -1;
+    private String saleCurrency;
     private double[] home;
 
     public Plot(PlotId id, UUID owner) {
@@ -64,6 +65,9 @@ public final class Plot {
     public void setBiome(String b) { this.biome = b; }
     public double sale() { return sale; }
     public void setSale(double s) { this.sale = s; }
+    /** Economia em que o preço está ("core:moeda" ou "vault"); null = a padrão do servidor. */
+    public String saleCurrency() { return saleCurrency; }
+    public void setSaleCurrency(String c) { this.saleCurrency = c == null || c.isEmpty() ? null : c; }
     public boolean forSale() { return sale > 0; }
     public double[] home() { return home; }
     public void setHome(double[] h) { this.home = h; }

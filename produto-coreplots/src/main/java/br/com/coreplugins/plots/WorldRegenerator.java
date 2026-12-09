@@ -62,8 +62,13 @@ public final class WorldRegenerator {
         return new ArrayList<Long>(set);
     }
 
-    public static void start(final CorePlots pl, Player starter) {
-        final World w = pl.world();
+    /**
+     * Regenera um mundo. Se for o mundo ativo, terrenos com dono (e em limpeza) ficam intactos;
+     * nos demais mundos (sem terrenos) tudo é refeito.
+     */
+    public static void start(final CorePlots pl, final WorldEntry entry, Player starter) {
+        final World w = entry.world;
+        final boolean isActive = entry == pl.activeEntry();
         final PlotManager mgr = pl.plots();
         final UUID who = starter == null ? null : starter.getUniqueId();
         pl.setRegenerating(true);
@@ -90,8 +95,8 @@ public final class WorldRegenerator {
 
             @Override public void run() {
                 try {
-                    WorldSpec spec = pl.spec();
-                    PlotGrid g = pl.grid();
+                    WorldSpec spec = entry.spec;
+                    PlotGrid g = entry.grid;
                     int used = 0;
                     while (ci < total && used < budget) {
                         long k = list.get(ci);
@@ -103,7 +108,7 @@ public final class WorldRegenerator {
                             col++;
                             int x = cx * 16 + lx;
                             int z = cz * 16 + lz;
-                            if (kept(mgr, g, x, z)) continue;
+                            if (kept(isActive, mgr, g, x, z)) continue;
                             int kx = g.kindX(x);
                             int kz = g.kindZ(z);
                             int type = (kx == PlotGrid.NONE || kz == PlotGrid.NONE) ? 0
@@ -121,7 +126,7 @@ public final class WorldRegenerator {
                                 for (int bz = 0; bz < 4; bz++) {
                                     int x = cx * 16 + bx * 4;
                                     int z = cz * 16 + bz * 4;
-                                    if (kept(mgr, g, x, z)) continue;
+                                    if (kept(isActive, mgr, g, x, z)) continue;
                                     for (int y = minY; y < maxY; y += 4) w.setBiome(x, y, z, spec.biome);
                                 }
                             }
@@ -136,7 +141,7 @@ public final class WorldRegenerator {
                     }
                     if (ci >= total) {
                         cancel();
-                        for (Plot p : mgr.all()) pl.actions().paintWall(p); // muro dos terrenos com dono na altura/bloco novos
+                        if (isActive) for (Plot p : mgr.all()) pl.actions().paintWall(p); // muro dos terrenos com dono na altura/bloco novos
                         pl.setRegenerating(false);
                         pl.getLogger().info("Regeneração concluída (" + total + " chunks).");
                         pl.msg().send(player(who), "regenerado", "total", total);
@@ -151,7 +156,8 @@ public final class WorldRegenerator {
     }
 
     /** Interior de terreno com dono (ou em limpeza): a construção do jogador não é tocada. */
-    private static boolean kept(PlotManager mgr, PlotGrid g, int x, int z) {
+    private static boolean kept(boolean isActive, PlotManager mgr, PlotGrid g, int x, int z) {
+        if (!isActive) return false;
         PlotId id = g.plotAt(x, z);
         return id != null && (mgr.get(id) != null || mgr.busy().contains(id));
     }

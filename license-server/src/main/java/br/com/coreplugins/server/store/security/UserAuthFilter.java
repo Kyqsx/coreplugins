@@ -37,7 +37,7 @@ public class UserAuthFilter extends OncePerRequestFilter {
    }
 
    private static boolean isPublic(String uri) {
-      return uri.equals("/api/store/catalog") || uri.equals("/api/store/announcements") || PUBLIC_IMAGE.matcher(uri).matches() || PUBLIC_REVIEWS.matcher(uri).matches() || uri.startsWith("/api/store/auth/") || uri.equals("/api/store/mercadopago/webhook");
+      return uri.equals("/api/store/catalog") || uri.equals("/api/store/announcements") || uri.equals("/api/store/theme") || PUBLIC_IMAGE.matcher(uri).matches() || PUBLIC_REVIEWS.matcher(uri).matches() || uri.startsWith("/api/store/auth/") || uri.equals("/api/store/mercadopago/webhook");
    }
 
    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain) throws ServletException, IOException {

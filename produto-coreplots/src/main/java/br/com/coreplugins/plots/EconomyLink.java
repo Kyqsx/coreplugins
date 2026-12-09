@@ -80,6 +80,95 @@ public final class EconomyLink {
         pl.saveConfig();
     }
 
+    // ---- economias escolhíveis (ex.: na venda de terrenos). Id: "core:<moeda>" ou "vault".
+
+    /** Todas as economias detectadas agora: cada moeda do coreEconomias e o Vault (se não for só o espelho do coreEconomias). */
+    public List<String> opcoes() {
+        List<String> l = new ArrayList<String>();
+        String pref = pl.getConfig().getString("economia.fonte", "auto").toLowerCase();
+        if (pref.equals("nenhuma")) return l;
+        boolean coreOk = false;
+        if (!pref.equals("vault") && core.attach() && core.ready()) {
+            coreOk = true;
+            for (String c : core.currencies()) l.add("core:" + c);
+        }
+        if (!pref.equals("coreeconomias") && vault.attach()) {
+            // o coreEconomias também registra a moeda principal no Vault: não repete
+            boolean espelho = coreOk && vault.provider.toLowerCase(Locale.ROOT).contains("core");
+            if (!espelho) l.add("vault");
+        }
+        return l;
+    }
+
+    /** Economia usada quando ninguém escolheu (a configurada em economia.moeda / primeira detectada). */
+    public String padrao() {
+        if (fonte.equals("coreEconomias")) return "core:" + moeda();
+        if (fonte.equals("Vault")) return "vault";
+        return "";
+    }
+
+    public boolean disponivel(String id) {
+        return id == null || id.isEmpty() ? ativa() : opcoes().contains(id);
+    }
+
+    /** Nome para mostrar: a moeda, ou "Vault (plugin)". */
+    public String rotulo(String id) {
+        if (id == null || id.isEmpty()) id = padrao();
+        if (id.startsWith("core:")) return id.substring(5);
+        if (id.equals("vault")) return "Vault" + (vault.provider.isEmpty() ? "" : " (" + vault.provider + ")");
+        return "-";
+    }
+
+    /** Acha uma opção pelo que o jogador digitou (id ou nome da moeda). */
+    public String achar(String txt) {
+        if (txt == null) return null;
+        for (String o : opcoes()) {
+            if (o.equalsIgnoreCase(txt) || rotulo(o).equalsIgnoreCase(txt) || (o.startsWith("core:") && o.substring(5).equalsIgnoreCase(txt))) return o;
+        }
+        return null;
+    }
+
+    public double saldo(OfflinePlayer p, String id) {
+        if (id == null || id.isEmpty()) return saldo(p);
+        if (id.startsWith("core:")) return core.balance(p, id.substring(5));
+        if (id.equals("vault")) return vault.balance(p);
+        return 0;
+    }
+
+    public boolean cobrar(OfflinePlayer p, double v, String id) {
+        if (id == null || id.isEmpty()) return cobrar(p, v);
+        if (v <= 0) return true;
+        try {
+            if (id.startsWith("core:")) return core.has(p, id.substring(5), v) && core.withdraw(p, id.substring(5), v);
+            if (id.equals("vault")) return vault.has(p, v) && vault.withdraw(p, v);
+        } catch (Throwable t) {
+            pl.getLogger().warning("Falha ao cobrar: " + t);
+        }
+        return false;
+    }
+
+    public void pagar(OfflinePlayer p, double v, String id) {
+        if (id == null || id.isEmpty()) { pagar(p, v); return; }
+        if (v <= 0) return;
+        try {
+            if (id.startsWith("core:")) core.deposit(p, id.substring(5), v);
+            else if (id.equals("vault")) vault.deposit(p, v);
+        } catch (Throwable t) {
+            pl.getLogger().warning("Falha ao pagar: " + t);
+        }
+    }
+
+    public String fmt(double v, String id) {
+        if (id == null || id.isEmpty()) return fmt(v);
+        try {
+            if (id.startsWith("core:")) return core.format(v, id.substring(5));
+            if (id.equals("vault")) return vault.format(v);
+        } catch (Throwable ignored) {
+            // cai no formato simples
+        }
+        return String.format("%,.2f", v);
+    }
+
     public double saldo(OfflinePlayer p) {
         if (fonte.equals("coreEconomias")) return core.balance(p, moeda());
         if (fonte.equals("Vault")) return vault.balance(p);
@@ -130,6 +219,7 @@ public final class EconomyLink {
         private Method success;
 
         String motivo = "ainda não tentou";
+        String provider = "";
 
         boolean attach() {
             try {
@@ -164,7 +254,8 @@ public final class EconomyLink {
                 deposit = c.getMethod("depositPlayer", OfflinePlayer.class, double.class);
                 format = c.getMethod("format", double.class);
                 success = withdraw.getReturnType().getMethod("transactionSuccess");
-                motivo = "ok (" + rsp.getPlugin().getName() + ")";
+                provider = rsp.getPlugin().getName();
+                motivo = "ok (" + provider + ")";
                 return true;
             } catch (Throwable t) {
                 eco = null;

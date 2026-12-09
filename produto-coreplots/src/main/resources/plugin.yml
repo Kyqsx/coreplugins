@@ -9,63 +9,62 @@ commands:
   plot:
     description: Terrenos (abre o menu)
     usage: /plot
-    aliases: [plots, terreno, terrenos, coreplots, cplots]
     permission: coreplots.use
 permissions:
   coreplots.use:
     description: Usar /plot e os menus
-    default: true
+    default: false
   coreplots.claim:
     description: Adquirir terrenos (/plot adquirir e /plot auto)
-    default: true
+    default: false
   coreplots.casa:
     description: Ir para o próprio terreno (/plot casa)
-    default: true
+    default: false
   coreplots.definircasa:
     description: Definir o ponto de teleporte do terreno
-    default: true
+    default: false
   coreplots.visitar:
     description: Visitar terrenos de outros jogadores
-    default: true
+    default: false
   coreplots.info:
     description: Ver as informações do terreno (/plot info)
-    default: true
+    default: false
   coreplots.pessoas:
     description: Confiar, adicionar, negar, remover e expulsar jogadores do terreno
-    default: true
+    default: false
   coreplots.flags:
     description: Alterar as regras (flags) do terreno
-    default: true
+    default: false
   coreplots.bioma:
     description: Alterar o bioma do terreno
-    default: true
+    default: false
   coreplots.borda:
     description: Alterar a borda (bloco de cima do muro)
-    default: true
+    default: false
   coreplots.parede:
     description: Alterar a parede (enchimento do muro)
-    default: true
+    default: false
   coreplots.mesclar:
     description: Mesclar terrenos vizinhos
-    default: true
+    default: false
   coreplots.separar:
     description: Separar terrenos mesclados
-    default: true
+    default: false
   coreplots.limpar:
     description: Limpar o próprio terreno
-    default: true
+    default: false
   coreplots.abandonar:
     description: Abandonar o próprio terreno
-    default: true
+    default: false
   coreplots.vender:
     description: Colocar o terreno à venda e cancelar a venda
-    default: true
+    default: false
   coreplots.mercado:
     description: Ver o mercado e comprar terrenos à venda
-    default: true
+    default: false
   coreplots.gerenciar:
     description: "Atalho para todas as permissões de gerenciar o próprio terreno (pessoas, flags, bioma, borda, parede, mesclar, separar, limpar, abandonar, vender, definircasa)"
-    default: true
+    default: false
     children:
       coreplots.pessoas: true
       coreplots.flags: true
@@ -78,6 +77,17 @@ permissions:
       coreplots.abandonar: true
       coreplots.vender: true
       coreplots.definircasa: true
+  coreplots.player:
+    description: "Pacote de jogador: libera todos os comandos comuns (use, claim, casa, visitar, info, mercado e gerenciar o próprio terreno)"
+    default: false
+    children:
+      coreplots.use: true
+      coreplots.claim: true
+      coreplots.casa: true
+      coreplots.visitar: true
+      coreplots.info: true
+      coreplots.mercado: true
+      coreplots.gerenciar: true
   coreplots.gratis:
     description: Não paga pelos terrenos
     default: false
@@ -88,6 +98,7 @@ permissions:
     description: Menu de administração e todos os comandos /plot admin
     default: op
     children:
+      coreplots.player: true
       coreplots.admin.reload: true
       coreplots.admin.economia: true
       coreplots.admin.criarmundo: true
@@ -95,6 +106,7 @@ permissions:
       coreplots.admin.remover: true
       coreplots.admin.ir: true
       coreplots.admin.recursos: true
+      coreplots.admin.flags: true
       coreplots.admin.permissoes: true
   coreplots.admin.reload:
     description: /plot admin reload e botão de recarregar
@@ -117,6 +129,9 @@ permissions:
   coreplots.admin.recursos:
     description: Ligar/desligar mesclar, borda e parede no menu
     default: op
+  coreplots.admin.flags:
+    description: "Regras (flags) do mundo inteiro (menu e /plot admin flag)"
+    default: op
   coreplots.admin.permissoes:
     description: /plot admin permissoes (lista as permissões e se você as tem)
     default: op
@@ -126,6 +141,7 @@ permissions:
   coreplots.*:
     default: op
     children:
+      coreplots.player: true
       coreplots.use: true
       coreplots.claim: true
       coreplots.casa: true

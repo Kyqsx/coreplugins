@@ -39,6 +39,7 @@ public final class Database {
         final int merged;
         final String biome;
         final double sale;
+        final String saleCurrency;
         final String home;
         final Map<UUID, String> roles = new LinkedHashMap<UUID, String>();
         final Map<String, Boolean> flags = new LinkedHashMap<String, Boolean>();
@@ -52,6 +53,7 @@ public final class Database {
             merged = p.merged();
             biome = p.biome();
             sale = p.forSale() ? p.sale() : -1;
+            saleCurrency = p.forSale() ? p.saleCurrency() : null;
             double[] h = p.home();
             home = h == null ? null : h[0] + "," + h[1] + "," + h[2] + "," + h[3] + "," + h[4];
             for (UUID u : p.trusted()) roles.put(u, "T");
@@ -186,7 +188,7 @@ public final class Database {
     /** Bancos criados por versões antigas não têm as colunas parede/mesclado: acrescenta sem perder dados. */
     private void migrate() throws SQLException {
         Connection c = conn();
-        String[][] cols = {{"parede", "VARCHAR(64)"}, {"merged", "INT NOT NULL DEFAULT 0"}};
+        String[][] cols = {{"parede", "VARCHAR(64)"}, {"merged", "INT NOT NULL DEFAULT 0"}, {"sale_currency", "VARCHAR(64)"}};
         for (String[] col : cols) {
             boolean has = false;
             try (Statement st = c.createStatement();
@@ -222,13 +224,44 @@ public final class Database {
         }
     }
 
+    public synchronized void delMeta(String k) throws SQLException {
+        try (PreparedStatement ps = conn().prepareStatement("DELETE FROM " + t + "meta WHERE k=?")) {
+            ps.setString(1, k);
+            ps.executeUpdate();
+        }
+    }
+
+    /**
+     * Apaga todos os terrenos gravados (usado ao deletar o mundo ativo). Passa pela mesma fila das gravações
+     * e espera terminar, para uma gravação pendente não recriar linhas depois.
+     */
+    public void deleteAllPlots() throws SQLException {
+        java.util.concurrent.Future<Object> f = io.submit(new java.util.concurrent.Callable<Object>() {
+            @Override public Object call() throws Exception {
+                synchronized (Database.this) {
+                    try (Statement st = conn().createStatement()) {
+                        st.executeUpdate("DELETE FROM " + t + "members");
+                        st.executeUpdate("DELETE FROM " + t + "flags");
+                        st.executeUpdate("DELETE FROM " + t + "plots");
+                    }
+                }
+                return null;
+            }
+        });
+        try {
+            f.get();
+        } catch (Exception e) {
+            throw new SQLException("Falha ao apagar os terrenos: " + e.getMessage(), e);
+        }
+    }
+
     // ------------------------------------------------------------ terrenos
 
     public synchronized List<Plot> loadAll() throws SQLException {
         Connection c = conn();
         Map<PlotId, Plot> map = new LinkedHashMap<PlotId, Plot>();
         try (Statement st = c.createStatement();
-             ResultSet rs = st.executeQuery("SELECT x, z, owner, since, wall, biome, sale, home, parede, merged FROM " + t + "plots")) {
+             ResultSet rs = st.executeQuery("SELECT x, z, owner, since, wall, biome, sale, home, parede, merged, sale_currency FROM " + t + "plots")) {
             while (rs.next()) {
                 try {
                     PlotId id = new PlotId(rs.getInt(1), rs.getInt(2));
@@ -239,6 +272,7 @@ public final class Database {
                     p.setMerged(rs.getInt(10));
                     p.setBiome(rs.getString(6));
                     p.setSale(rs.getDouble(7));
+                    p.setSaleCurrency(rs.getString(11));
                     String h = rs.getString(8);
                     if (h != null) {
                         String[] s = h.split(",");
@@ -291,7 +325,7 @@ public final class Database {
         boolean old = c.getAutoCommit();
         c.setAutoCommit(false);
         try (PreparedStatement up = c.prepareStatement("REPLACE INTO " + t
-                 + "plots (x, z, owner, since, wall, biome, sale, home, parede, merged) VALUES (?,?,?,?,?,?,?,?,?,?)");
+                 + "plots (x, z, owner, since, wall, biome, sale, home, parede, merged, sale_currency) VALUES (?,?,?,?,?,?,?,?,?,?,?)");
              PreparedStatement dm = c.prepareStatement("DELETE FROM " + t + "members WHERE x=? AND z=?");
              PreparedStatement df = c.prepareStatement("DELETE FROM " + t + "flags WHERE x=? AND z=?");
              PreparedStatement im = c.prepareStatement("INSERT INTO " + t + "members (x, z, uuid, role) VALUES (?,?,?,?)");
@@ -307,6 +341,7 @@ public final class Database {
                 up.setString(8, r.home);
                 up.setString(9, r.parede);
                 up.setInt(10, r.merged);
+                up.setString(11, r.saleCurrency);
                 up.addBatch();
                 dm.setInt(1, r.id.x());
                 dm.setInt(2, r.id.z());

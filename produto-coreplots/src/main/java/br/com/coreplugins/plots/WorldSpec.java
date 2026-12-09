@@ -23,9 +23,12 @@ public final class WorldSpec {
     /** Espessura da camada de superfície logo abaixo do piso (ex.: terra sob a grama). */
     public static final int LAYER_DEPTH = 3;
 
-    public static final int SIZE_MIN = 16, SIZE_MAX = 128;
-    public static final int ROAD_MIN = 3, ROAD_MAX = 15;
+    public static final int SIZE_MIN = 16, SIZE_MAX = 200;
+    public static final int ROAD_MIN = 3, ROAD_MAX = 100;
     public static final int OFFSET_MIN = -64, OFFSET_MAX = 64;
+
+    /** Nome do mundo a que estes valores pertencem (null = rascunho sem nome ainda). Não faz parte da cópia de valores. */
+    public String name;
 
     // geometria
     public int size = 42;
@@ -54,6 +57,7 @@ public final class WorldSpec {
 
     public WorldSpec copy() {
         WorldSpec s = new WorldSpec();
+        s.name = name;
         s.size = size; s.road = road; s.offX = offX; s.offZ = offZ;
         s.plotY = plotY; s.roadY = roadY; s.wallY = wallY; s.genMin = genMin; s.genMax = genMax;
         s.filling = filling; s.floor = floor; s.layer = layer; s.roadBlock = roadBlock;
@@ -173,8 +177,22 @@ public final class WorldSpec {
     }
 
     // ------------------------------------------------------------------ banco (tabela meta)
+    //
+    // Cada mundo grava seus valores com um prefixo: "mundo.<nome>." (versões antigas usavam só "mundo.", um mundo único).
 
-    private static String m(Database db, String k) throws SQLException { return db.meta("mundo." + k); }
+    /** Prefixo das chaves de um mundo no banco. */
+    public static String prefix(String worldName) { return "mundo." + worldName + "."; }
+
+    /** Prefixo do formato antigo (mundo único). */
+    public static final String LEGACY_PREFIX = "mundo.";
+
+    private static final String[] KEYS = {
+        "tamanho", "rua", "altura", "offx", "offz", "altura-rua", "altura-muro", "gen-min", "gen-max",
+        "bl-enchimento", "bl-piso", "bl-camada", "bl-rua", "bl-muro-enchimento", "bl-muro-livre", "bl-muro-ocupado",
+        "bedrock", "topo-muro", "bioma", "v"
+    };
+
+    private static String m(Database db, String prefix, String k) throws SQLException { return db.meta(prefix + k); }
 
     private static int i(String v, int def) {
         try {
@@ -187,35 +205,35 @@ public final class WorldSpec {
     private static BlockMix bm(String v, BlockMix def) { return v == null ? def : BlockMix.parse(v, def); }
 
     /**
-     * Lê o mundo gravado no banco. null = ainda não foi criado.
+     * Lê os valores gravados no banco com o prefixo dado. null = não existe.
      * Mundos criados por versões antigas (só tamanho/rua/altura gravados) mantêm o visual de antes
      * e são migrados para o formato novo na hora.
      */
-    public static WorldSpec load(ConfigurationSection cfg, Database db) throws SQLException {
-        String size = m(db, "tamanho");
+    public static WorldSpec load(ConfigurationSection cfg, Database db, String prefix) throws SQLException {
+        String size = m(db, prefix, "tamanho");
         if (size == null) return null;
         WorldSpec s = fromConfig(cfg);
         s.size = i(size, s.size);
-        s.road = i(m(db, "rua"), s.road);
-        s.plotY = i(m(db, "altura"), s.plotY);
-        if ("2".equals(m(db, "v"))) {
-            s.offX = i(m(db, "offx"), 0);
-            s.offZ = i(m(db, "offz"), 0);
-            s.roadY = i(m(db, "altura-rua"), s.plotY);
-            s.wallY = i(m(db, "altura-muro"), s.plotY);
-            s.genMin = i(m(db, "gen-min"), WORLD_MIN);
-            s.genMax = i(m(db, "gen-max"), WORLD_MAX);
-            s.filling = bm(m(db, "bl-enchimento"), s.filling);
-            s.floor = bm(m(db, "bl-piso"), s.floor);
-            String layer = m(db, "bl-camada");
+        s.road = i(m(db, prefix, "rua"), s.road);
+        s.plotY = i(m(db, prefix, "altura"), s.plotY);
+        if ("2".equals(m(db, prefix, "v"))) {
+            s.offX = i(m(db, prefix, "offx"), 0);
+            s.offZ = i(m(db, prefix, "offz"), 0);
+            s.roadY = i(m(db, prefix, "altura-rua"), s.plotY);
+            s.wallY = i(m(db, prefix, "altura-muro"), s.plotY);
+            s.genMin = i(m(db, prefix, "gen-min"), WORLD_MIN);
+            s.genMax = i(m(db, prefix, "gen-max"), WORLD_MAX);
+            s.filling = bm(m(db, prefix, "bl-enchimento"), s.filling);
+            s.floor = bm(m(db, prefix, "bl-piso"), s.floor);
+            String layer = m(db, prefix, "bl-camada");
             if (layer != null) s.layer = layer.isEmpty() ? null : BlockMix.parse(layer, null);
-            s.roadBlock = bm(m(db, "bl-rua"), s.roadBlock);
-            s.wallFilling = bm(m(db, "bl-muro-enchimento"), s.wallFilling);
-            s.wallFree = bm(m(db, "bl-muro-livre"), s.wallFree);
-            s.wallClaimed = bm(m(db, "bl-muro-ocupado"), s.wallClaimed);
-            s.bedrock = !"0".equals(m(db, "bedrock"));
-            s.placeTopBlock = !"0".equals(m(db, "topo-muro"));
-            String bio = m(db, "bioma");
+            s.roadBlock = bm(m(db, prefix, "bl-rua"), s.roadBlock);
+            s.wallFilling = bm(m(db, prefix, "bl-muro-enchimento"), s.wallFilling);
+            s.wallFree = bm(m(db, prefix, "bl-muro-livre"), s.wallFree);
+            s.wallClaimed = bm(m(db, prefix, "bl-muro-ocupado"), s.wallClaimed);
+            s.bedrock = !"0".equals(m(db, prefix, "bedrock"));
+            s.placeTopBlock = !"0".equals(m(db, prefix, "topo-muro"));
+            String bio = m(db, prefix, "bioma");
             if (bio != null) s.biome = biome(bio);
             return s.normalize();
         }
@@ -226,11 +244,10 @@ public final class WorldSpec {
         s.wallY = s.plotY;
         s.wallFilling = s.roadBlock;
         s.normalize();
-        s.save(db);
         return s;
     }
 
-    private static void put(Database db, String k, String v) throws SQLException { db.setMeta("mundo." + k, v); }
+    private static void put(Database db, String prefix, String k, String v) throws SQLException { db.setMeta(prefix + k, v); }
 
     private static String mixText(BlockMix mix, String name) {
         String t = mix.serialize();
@@ -238,27 +255,32 @@ public final class WorldSpec {
         return t;
     }
 
-    public void save(Database db) throws SQLException {
-        put(db, "tamanho", String.valueOf(size));
-        put(db, "rua", String.valueOf(road));
-        put(db, "altura", String.valueOf(plotY));
-        put(db, "offx", String.valueOf(offX));
-        put(db, "offz", String.valueOf(offZ));
-        put(db, "altura-rua", String.valueOf(roadY));
-        put(db, "altura-muro", String.valueOf(wallY));
-        put(db, "gen-min", String.valueOf(genMin));
-        put(db, "gen-max", String.valueOf(genMax));
-        put(db, "bl-enchimento", mixText(filling, "enchimento"));
-        put(db, "bl-piso", mixText(floor, "piso"));
+    public void save(Database db, String prefix) throws SQLException {
+        put(db, prefix, "tamanho", String.valueOf(size));
+        put(db, prefix, "rua", String.valueOf(road));
+        put(db, prefix, "altura", String.valueOf(plotY));
+        put(db, prefix, "offx", String.valueOf(offX));
+        put(db, prefix, "offz", String.valueOf(offZ));
+        put(db, prefix, "altura-rua", String.valueOf(roadY));
+        put(db, prefix, "altura-muro", String.valueOf(wallY));
+        put(db, prefix, "gen-min", String.valueOf(genMin));
+        put(db, prefix, "gen-max", String.valueOf(genMax));
+        put(db, prefix, "bl-enchimento", mixText(filling, "enchimento"));
+        put(db, prefix, "bl-piso", mixText(floor, "piso"));
         // valor vazio não pode ser NULL na coluna: "" significa "sem camada"
-        put(db, "bl-camada", layer == null ? "" : mixText(layer, "camada"));
-        put(db, "bl-rua", mixText(roadBlock, "rua"));
-        put(db, "bl-muro-enchimento", mixText(wallFilling, "muro-enchimento"));
-        put(db, "bl-muro-livre", mixText(wallFree, "muro-livre"));
-        put(db, "bl-muro-ocupado", mixText(wallClaimed, "muro-ocupado"));
-        put(db, "bedrock", bedrock ? "1" : "0");
-        put(db, "topo-muro", placeTopBlock ? "1" : "0");
-        put(db, "bioma", biome.name());
-        put(db, "v", "2"); // por último: só vale como "completo" se tudo acima foi gravado
+        put(db, prefix, "bl-camada", layer == null ? "" : mixText(layer, "camada"));
+        put(db, prefix, "bl-rua", mixText(roadBlock, "rua"));
+        put(db, prefix, "bl-muro-enchimento", mixText(wallFilling, "muro-enchimento"));
+        put(db, prefix, "bl-muro-livre", mixText(wallFree, "muro-livre"));
+        put(db, prefix, "bl-muro-ocupado", mixText(wallClaimed, "muro-ocupado"));
+        put(db, prefix, "bedrock", bedrock ? "1" : "0");
+        put(db, prefix, "topo-muro", placeTopBlock ? "1" : "0");
+        put(db, prefix, "bioma", biome.name());
+        put(db, prefix, "v", "2"); // por último: só vale como "completo" se tudo acima foi gravado
+    }
+
+    /** Apaga do banco todos os valores gravados com o prefixo. */
+    public static void delete(Database db, String prefix) throws SQLException {
+        for (String k : KEYS) db.delMeta(prefix + k);
     }
 }

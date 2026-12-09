@@ -970,7 +970,6 @@ label.f { gap: 7px; }
 @media (max-width: 480px) {
   .wallet-presets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .wallet-deposit-fields { grid-template-columns: minmax(0, 1fr); }
-  white-space: nowrap;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1267,4 +1266,85 @@ body:has(.area-side) footer.foot { display: none; }
 @media (prefers-reduced-motion: reduce) { .ann-msg { animation: none; } }
 @media (max-width: 720px) {
   .ann-inner { justify-content: flex-start; padding: 6px 44px 8px 16px; font-size: .86rem; text-align: left; }
+}
+
+/* ---------- Modo Natal (ativado no painel admin) ---------- */
+.snow-canvas { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 9; }
+.admin-natal-level { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; }
+
+/* céu noturno: só troca as cores do degradê do corpo da página; o resto do site continua igual */
+html.xmas-night {
+  color-scheme: dark;
+  --sky-top: #050d26; --sky-mid: #0e2350; --sky-low: #14295a; --bg: #0b1731;
+  --accent-edge: #8fbaff; --accent-ink: #ffffff;
+  --surface: #13264b; --surface-2: #1a315e; --line: #2c4a80; --ink: #e8f1ff; --muted: #9fb5d8;
+  --code-bg: #0e2044; --shadow-block: #050c1f; --accent-soft: rgba(96, 165, 250, .2);
+  --warn: #fbbf24; --warn-soft: rgba(245, 158, 11, .2); --bad: #f87171; --bad-soft: rgba(239, 68, 68, .22);
+}
+html.xmas-night body { position: relative; }
+
+/* estrelas quadradinhas (pixel art), duas camadas que piscam em ritmos diferentes */
+html.xmas-night body::before, html.xmas-night body::after {
+  content: ""; position: absolute; top: 0; left: 0; right: 0; height: 620px; pointer-events: none; z-index: 0;
+  background-repeat: no-repeat; background-size: 3px 3px;
+  -webkit-mask-image: linear-gradient(#000 35%, transparent); mask-image: linear-gradient(#000 35%, transparent);
+}
+html.xmas-night body::before {
+  background-image: linear-gradient(#fff, #fff), linear-gradient(#fff, #fff), linear-gradient(#cfe3ff, #cfe3ff), linear-gradient(#fff, #fff), linear-gradient(#cfe3ff, #cfe3ff), linear-gradient(#fff, #fff), linear-gradient(#fff, #fff), linear-gradient(#cfe3ff, #cfe3ff);
+  background-position: 6% 9%, 17% 31%, 29% 14%, 41% 52%, 53% 7%, 66% 36%, 78% 18%, 91% 47%;
+  animation: twinkle 3.4s ease-in-out infinite;
+}
+html.xmas-night body::after {
+  background-image: linear-gradient(#fff, #fff), linear-gradient(#cfe3ff, #cfe3ff), linear-gradient(#fff, #fff), linear-gradient(#fff, #fff), linear-gradient(#cfe3ff, #cfe3ff), linear-gradient(#fff, #fff), linear-gradient(#fff, #fff);
+  background-position: 11% 22%, 24% 6%, 36% 41%, 48% 24%, 61% 58%, 73% 5%, 86% 29%;
+  animation: twinkle 4.7s ease-in-out -1.8s infinite;
+}
+@keyframes twinkle { 0%, 100% { opacity: .95; } 50% { opacity: .25; } }
+/* o sol vira lua; as nuvens escurecem */
+html.xmas-night .sky .sun { animation: none; filter: grayscale(1) brightness(1.18) drop-shadow(0 0 14px rgba(190, 215, 255, .7)); }
+html.xmas-night .cloud { filter: brightness(.55) saturate(.7); opacity: .55; }
+html.xmas-night .sky-copy h1, html.xmas-night .sky-copy .lead { text-shadow: 0 3px 0 rgba(3, 10, 34, .6); }
+@media (prefers-reduced-motion: reduce) { html.xmas-night body::before, html.xmas-night body::after { animation: none; } }
+
+/* ---------- Modo Natal: tema escuro (cards, modais, botões, campos e textos) ---------- */
+:where(html.xmas-night) a { color: #7db4ff; }
+html.xmas-night header.top { background: rgba(8, 18, 42, .86); border-bottom: 1px solid var(--line); }
+html.xmas-night nav.menu a:hover, html.xmas-night nav.menu a.on { color: #a9ceff; }
+html.xmas-night .card, html.xmas-night .steps li, html.xmas-night .perks li, html.xmas-night .area-side, html.xmas-night .side-box, html.xmas-night .cta,
+html.xmas-night .cart-list li, html.xmas-night .cart-bar, html.xmas-night .checkin-days li, html.xmas-night .pick, html.xmas-night .checks label,
+html.xmas-night .modal, html.xmas-night nav.menu .account-submenu, html.xmas-night .notice { border-color: var(--line); }
+html.xmas-night .card, html.xmas-night .steps li, html.xmas-night .perks li, html.xmas-night .area-side, html.xmas-night .side-box { box-shadow: 0 2px 10px rgba(0, 0, 0, .28); }
+html.xmas-night .card:hover, html.xmas-night .grid > .card:hover, html.xmas-night a.card-link:hover, html.xmas-night .steps li:hover, html.xmas-night .perks li:hover { border-color: #4f86d6; box-shadow: 0 6px 18px rgba(0, 0, 0, .4); }
+html.xmas-night .modal { box-shadow: 0 20px 60px rgba(0, 0, 0, .6); }
+html.xmas-night .modal-backdrop { background: rgba(2, 6, 18, .72); }
+html.xmas-night nav.menu .account-submenu { box-shadow: 0 12px 30px rgba(0, 0, 0, .5); }
+html.xmas-night .btn, html.xmas-night .chip, html.xmas-night .pay-opt, html.xmas-night .icon-btn { border-color: var(--line); }
+html.xmas-night .btn.primary, html.xmas-night .chip.on, html.xmas-night .pay-opt.on { border-color: var(--accent); }
+html.xmas-night .btn.danger { background: #dc2626; border-color: #dc2626; }
+html.xmas-night input[type=text], html.xmas-night input[type=email], html.xmas-night input[type=password], html.xmas-night input[type=number],
+html.xmas-night .pick select, html.xmas-night .assign select, html.xmas-night td select, html.xmas-night .pick-select, html.xmas-night textarea,
+html.xmas-night .bug-form select { background: var(--code-bg); border-color: var(--line); color: var(--ink); box-shadow: none; }
+html.xmas-night input:hover, html.xmas-night textarea:hover, html.xmas-night select:hover { border-color: #4f86d6; }
+html.xmas-night input::placeholder, html.xmas-night textarea::placeholder { color: #6f88b3; }
+html.xmas-night .cta { background: linear-gradient(180deg, var(--surface-2), var(--surface)); }
+html.xmas-night .bug-intro { background: linear-gradient(110deg, var(--surface-2), var(--surface)); border-color: var(--line); }
+html.xmas-night .bug-card .bug-desc { color: var(--muted); }
+html.xmas-night .stars i.off, html.xmas-night .stars button.off { color: #3a5588; }
+html.xmas-night .nav-count { border-color: var(--line); color: #a9ceff; }
+html.xmas-night .hero-stats span { background: rgba(19, 38, 75, .85); color: var(--ink); border-color: var(--line); }
+html.xmas-night .area-side nav a:hover { border-color: var(--line); }
+html.xmas-night table, html.xmas-night th, html.xmas-night td { border-color: var(--line); }
+html.xmas-night .cover-badge { background: rgba(2, 6, 18, .85); }
+html.xmas-night .area-side-backdrop, html.xmas-night .mobile-backdrop { background: rgba(2, 6, 18, .6); }
+
+/* Modo Natal: nuvens e ilhas continuam animadas mesmo com "reduzir movimento" */
+@media (prefers-reduced-motion: reduce) {
+  html.xmas .cloud { animation: drift 38s linear infinite; }
+  html.xmas .cloud.c1 { animation-duration: 52s; }
+  html.xmas .cloud.c2 { animation-duration: 44s; animation-delay: -18s; }
+  html.xmas .cloud.c3 { animation-duration: 60s; animation-delay: -30s; }
+  html.xmas .isle.big, html.xmas .isle.mid { animation: bob 7s ease-in-out infinite; }
+  html.xmas .isle.small { animation: bob 6s ease-in-out -1.5s infinite; }
+  html.xmas .sky-area .isle.area-isle { animation: bob 6s ease-in-out infinite; }
+  html.xmas .cta-isle { animation: bob 8s ease-in-out infinite; }
 }

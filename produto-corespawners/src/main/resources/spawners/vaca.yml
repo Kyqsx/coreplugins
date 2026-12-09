@@ -61,7 +61,7 @@ upgrades:
 
 hologram:
   enabled: true
-  offset: 2.0
+  offset: 1.0
   lines:
     - '&eGerador de {entity}'
     - '&fDono: &a{owner}'
@@ -93,12 +93,12 @@ drops:
         currency: auto
         amount: 100.0
     beef:
-      name: '&cCarne crua'
+      name: '&cPicanha'
       chance: 60.0
       collect: true
       item:
         material: BEEF
-        name: '&c&lCarne Crua de Vaca'
+        name: '&c&lPicanha de Vaca'
         lore:
           - '&7Drop do {type}&7.'
           - ''
